@@ -282,7 +282,7 @@ pub fn preview(ui: &mut Ui, pages: &[Vec<String>], setup: &PageSetup) -> bool {
         ui.screen.fill(Rect::new(0, 0, w, h), '░', tui::Style::dos(0x08));
         ui.screen.cursor = None;
         let px = ((w - cols - 2) / 2).max(0) - sx;
-        let paper = tui::Style::dos(0x70);
+        let paper = tui::Style::dos(if ui.is_eink() { 0x07 } else { 0x70 });
         let empty: Vec<String> = Vec::new();
         let lines = pages.get(page).unwrap_or(&empty);
         for row in 0..h - 2 {
