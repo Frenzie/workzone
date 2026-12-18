@@ -1,0 +1,9 @@
+{
+	"items": [
+	{
+		"name": "Workshop",
+		"priority": 0,
+		"action": "/mnt/us/extensions/workshop/workshop.sh"
+	}
+	]
+}
