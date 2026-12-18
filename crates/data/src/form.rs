@@ -34,7 +34,6 @@ impl DataDoc {
         }
     }
 
-    /// The field whose form item is under the cursor.
     pub(crate) fn form_field_under(&self) -> Option<usize> {
         let i = self.db.item_at(self.frow, self.fcol)?;
         self.db.form.get(i)?.field().filter(|f| *f < self.db.fields.len())
@@ -74,11 +73,10 @@ impl DataDoc {
             return;
         }
         let pos = |d: &DataDoc, i: usize| d.db.entry_area(i).map(|(r, c, _, _)| (r, c)).unwrap_or((0, 0));
-        let here = (self.frow, self.fcol);
         // standing inside a field counts as standing on its start
         let here = match self.db.item_at(self.frow, self.fcol) {
             Some(i) if self.db.form[i].field().is_some() => pos(self, i),
-            _ => here,
+            _ => (self.frow, self.fcol),
         };
         if forward {
             match items.iter().find(|&&i| pos(self, i) > here) {
@@ -286,7 +284,7 @@ impl DataDoc {
                 let back = self.prev_view;
                 self.set_view(ui, back);
             }
-            Key::Char(c) if !k.ctrl => self.form_begin(ui, Some(c), false),
+            Key::Char(c) => self.form_begin(ui, Some(c), false),
             Key::Backspace => {}
             _ => return false,
         }
@@ -322,9 +320,6 @@ impl DataDoc {
     // ---------- design commands ----------
 
     pub(crate) fn form_start_move(&mut self, ui: &mut Ui) {
-        if self.view != View::Form {
-            return;
-        }
         match self.db.item_at(self.frow, self.fcol) {
             Some(i) => {
                 if self.design_ok(ui) {
@@ -478,7 +473,7 @@ impl DataDoc {
                     } else if m.y == frame.bottom() - 2 {
                         self.ftop = (self.ftop + 1).min(max_top);
                     } else if track > 0 {
-                        self.ftop = ((m.y - frame.y - 2) as usize * max_top / track.max(1) as usize).min(max_top);
+                        self.ftop = ((m.y - frame.y - 2) as usize * max_top / track as usize).min(max_top);
                     }
                 } else if m.y == frame.bottom() - 1 && m.x > frame.x && m.x < frame.right() - 1 {
                     let track = frame.w - 4;
@@ -487,7 +482,7 @@ impl DataDoc {
                     } else if m.x == frame.right() - 2 {
                         self.fleft = (self.fleft + 1).min(max_left);
                     } else if track > 0 {
-                        self.fleft = ((m.x - frame.x - 2) as usize * max_left / track.max(1) as usize).min(max_left);
+                        self.fleft = ((m.x - frame.x - 2) as usize * max_left / track as usize).min(max_left);
                     }
                 }
             }

@@ -10,9 +10,6 @@ const RH_W: i32 = 13;
 
 /// Let the user pick one line from a list. Returns its index.
 pub(crate) fn pick(ui: &mut Ui, title: &str, label: &str, items: Vec<String>, sel: usize) -> Option<usize> {
-    if items.is_empty() {
-        return None;
-    }
     let h = (items.len() as i32 + 3).clamp(5, 12);
     let mut d = Dialog::new(title, 40, h + 6);
     let list = d.list(2, 1, 34, h, label, items, sel);
@@ -25,11 +22,11 @@ impl DataDoc {
         self.db.reports.get(self.cur_report).map_or(0, |r| r.rows.len())
     }
 
-    fn report_cell(&self) -> String {
+    pub(crate) fn report_cell(&self) -> String {
         self.db.reports.get(self.cur_report).and_then(|r| r.rows.get(self.rrow)).map(|r| r.cell(self.rcol).to_string()).unwrap_or_default()
     }
 
-    fn report_set(&mut self, text: &str) {
+    pub(crate) fn report_set(&mut self, text: &str) {
         let (row, col) = (self.rrow, self.rcol);
         if let Some(r) = self.db.reports.get_mut(self.cur_report).and_then(|r| r.rows.get_mut(row)) {
             r.set(col, text);
@@ -68,7 +65,7 @@ impl DataDoc {
             Key::Delete => self.report_set(""),
             Key::F(2) => self.report_begin(ui, None, true),
             Key::Backspace => self.report_begin(ui, None, false),
-            Key::Char(c) if !k.ctrl => self.report_begin(ui, Some(c), false),
+            Key::Char(c) => self.report_begin(ui, Some(c), false),
             _ => return false,
         }
         true
@@ -88,10 +85,6 @@ impl DataDoc {
     }
 
     // ---------- commands ----------
-
-    pub(crate) fn report_clear(&mut self) {
-        self.report_set("");
-    }
 
     fn ask_row_or_col(ui: &mut Ui, title: &str) -> Option<bool> {
         let mut d = Dialog::new(title, 34, 8);
@@ -227,7 +220,7 @@ impl DataDoc {
 
     // ---------- mouse ----------
 
-    pub(crate) fn report_mouse(&mut self, ui: &mut Ui, m: MouseEvent, _frame: Rect, inner: Rect) {
+    pub(crate) fn report_mouse(&mut self, ui: &mut Ui, m: MouseEvent, inner: Rect) {
         let rows = self.report_rows();
         match m.kind {
             MouseKind::Down => {

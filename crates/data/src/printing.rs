@@ -9,24 +9,20 @@ const FF: &str = "\x0c";
 
 impl DataDoc {
     /// The lines to print for the current view. In Form view the user is
-    /// first asked which records to print (when `ask` is set).
-    pub(crate) fn print_body(&mut self, ui: &mut Ui, ask: bool) -> Option<Vec<String>> {
+    /// first asked which records to print.
+    pub(crate) fn print_body(&mut self, ui: &mut Ui) -> Option<Vec<String>> {
         match self.view {
             View::Form | View::Query => {
-                let mut all = true;
-                if ask {
-                    let mut d = Dialog::new("Print Records", 50, 10);
-                    let which = d.radio(2, 1, "Print which records:", &["~All records", "~Current record only"], 0);
-                    let brk = d.check(2, 5, "~Page breaks between records", self.db.record_page_breaks);
-                    d.ok_cancel();
-                    d.run(ui)?;
-                    all = d.selected(which) == 0;
-                    if self.db.record_page_breaks != d.checked(brk) {
-                        self.db.record_page_breaks = d.checked(brk);
-                        self.touch();
-                    }
+                let mut d = Dialog::new("Print Records", 50, 10);
+                let which = d.radio(2, 1, "Print which records:", &["~All records", "~Current record only"], 0);
+                let brk = d.check(2, 5, "~Page breaks between records", self.db.record_page_breaks);
+                d.ok_cancel();
+                d.run(ui)?;
+                if self.db.record_page_breaks != d.checked(brk) {
+                    self.db.record_page_breaks = d.checked(brk);
+                    self.touch();
                 }
-                Some(self.form_body(all))
+                Some(self.form_body(d.selected(which) == 0))
             }
             View::List => Some(self.list_body()),
             View::Report => Some(self.report_body()),
@@ -58,7 +54,6 @@ impl DataDoc {
         let rows = self.db.setup.text_rows().max(3);
         let recs = self.db.shown();
         let width = |c: usize| self.db.fields[c].width.clamp(1, MAX_WIDTH).min(cols);
-        // split the fields into groups that fit across the page
         let mut groups: Vec<Vec<usize>> = Vec::new();
         let mut cur: Vec<usize> = Vec::new();
         let mut used = 0usize;
@@ -109,7 +104,6 @@ impl DataDoc {
         }
     }
 
-    /// Insert or delete a page break at the cursor.
     pub(crate) fn page_break(&mut self, ui: &mut Ui, insert: bool) {
         match self.view {
             View::Form => {

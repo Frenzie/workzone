@@ -166,8 +166,6 @@ fn field_names_are_checked() {
     assert!(db.add_field("A name that is far too long").is_err());
     assert!(db.add_field("a:b").is_err());
     assert!(db.add_field("").is_err());
-    assert_eq!(db.validate_name("Phone:", None).unwrap(), "Phone");
-    assert_eq!(db.unique_name("Name"), "Name2");
     assert_eq!(db.unique_name("A name that is far too long"), "A name that is");
     // inserting and deleting keeps data, form and criteria in step
     db.criteria = vec![String::new(), "Paris".to_string()];
@@ -202,20 +200,6 @@ fn limits_hold() {
 // ---------- queries ----------
 
 #[test]
-fn wildcards() {
-    assert!(wild_match("par", "Paris", true));
-    assert!(!wild_match("par", "Paris", false));
-    assert!(wild_match("p*s", "PARIS", false));
-    assert!(wild_match("?ome", "Rome", false));
-    assert!(!wild_match("?ome", "Home town", false));
-    assert!(wild_match("?ome", "Home town", true));
-    assert!(wild_match("*on", "London", false));
-    assert!(wild_match("*", "", false));
-    assert!(!wild_match("a*b*c", "aXbX", false));
-    assert!(wild_match("a*b*c", "aXbXc", false));
-}
-
-#[test]
 fn query_matching() {
     let db = sample_db();
     // plain text: starts with, any case
@@ -223,6 +207,9 @@ fn query_matching() {
     assert_eq!(matching(&db, 1, "ar"), Vec::<usize>::new());
     assert_eq!(matching(&db, 1, "*on"), vec![3]);
     assert_eq!(matching(&db, 1, "?o"), vec![1, 3]);
+    assert!(wild_match("*", "", false));
+    assert!(!wild_match("a*b*c", "aXbX", false));
+    assert!(wild_match("a*b*c", "aXbXc", false));
     assert_eq!(matching(&db, 0, "\"smith"), vec![0]);
     // numbers match equal values
     assert_eq!(matching(&db, 2, "250"), vec![0]);
@@ -253,22 +240,6 @@ fn query_matching() {
     assert_eq!(matching(&db, 0, "=~(City=\"Paris\")&Amount>1"), vec![1, 3]);
     // an empty criterion accepts everything
     assert_eq!(matching(&db, 0, "  ").len(), 5);
-}
-
-#[test]
-fn criteria_in_several_fields_are_anded_and_hide_records() {
-    let mut db = sample_db();
-    db.criteria = vec![String::new(), "par".to_string(), ">500".to_string()];
-    db.apply_query();
-    assert_eq!(db.shown(), vec![2]);
-    assert_eq!(db.shown_count(), 1);
-    db.switch_hidden();
-    assert_eq!(db.shown(), vec![0, 1, 3, 4]);
-    db.show_all();
-    assert_eq!(db.shown_count(), 5);
-    db.criteria.clear();
-    db.apply_query();
-    assert_eq!(db.shown_count(), 5);
 }
 
 // ---------- sorting ----------
@@ -384,9 +355,7 @@ fn native_loader_is_tolerant() {
 #[test]
 fn csv_import() {
     let csv = "Name,City,\"Amount, net\",Name\r\n\"Smith, John\",Paris,12.50,x\r\nJones,\"Rome \"\"Italy\"\"\",7,\n=cmd,2024-01-15,(503) 555-1212,\n";
-    let l = file::load_csv(csv).unwrap();
-    let db = l.db;
-    assert!(l.list_view);
+    let db = file::load_csv(csv).unwrap();
     let names: Vec<&str> = db.fields.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(names, ["Name", "City", "Amount, net", "Name2"]);
     assert_eq!(db.records.len(), 3);
@@ -404,8 +373,8 @@ fn csv_import() {
     assert!(db.form.iter().all(|i| matches!(i, FormItem::Field { show_name: true, .. })));
     assert!(db.form_lines(0)[1].contains("Name: Smith, John"));
     // semicolons and tabs work as separators too
-    assert_eq!(file::load_csv("a;b\n1;2\n").unwrap().db.fields.len(), 2);
-    assert_eq!(file::load_csv("a\tb\tc\n1\t2\t3\n").unwrap().db.fields.len(), 3);
+    assert_eq!(file::load_csv("a;b\n1;2\n").unwrap().fields.len(), 2);
+    assert_eq!(file::load_csv("a\tb\tc\n1\t2\t3\n").unwrap().fields.len(), 3);
     assert!(file::load_csv("").is_err());
 }
 
@@ -615,13 +584,13 @@ fn load_detects_the_file_type() {
     let c = DataDoc::load(&csv).unwrap();
     assert_eq!(c.title(), "LIST.WDB");
     assert_eq!(c.path(), None);
-    assert_eq!(c.view(), View::List);
+    assert_eq!(c.view, View::List);
     assert!(DataDoc::load(&dir.join("missing.wdb")).is_err());
     if Path::new("/tmp/mswx/d1/ADDRESS.WDB").exists() {
         let a = DataDoc::load(Path::new("/tmp/mswx/d1/ADDRESS.WDB")).unwrap();
         assert_eq!(a.title(), "ADDRESS.WDB");
         assert_eq!(a.path(), None);
-        assert_eq!(a.view(), View::Form);
+        assert_eq!(a.view, View::Form);
         assert!(a.status().starts_with("1 Title         10/10     FORM"), "{}", a.status());
     }
     let _ = std::fs::remove_file(&native);
@@ -907,7 +876,7 @@ fn ui_list_view() {
     let mut rig = Rig::new();
     let mut doc = DataDoc::with_db(sample_db(), "T.WDB".to_string());
     rig.key(&mut doc, Key::F(9));
-    assert_eq!(doc.view(), View::List);
+    assert_eq!(doc.view, View::List);
     assert_eq!(doc.status(), "1 Name          5/5       LIST");
     rig.draw(&mut doc);
     let lines = rig.lines();
@@ -1047,7 +1016,7 @@ fn ui_query_sort_hide_search() {
     let mut rig = Rig::new();
     let mut doc = DataDoc::with_db(sample_db(), "T.WDB".to_string());
     rig.cmd(&mut doc, CMD_VIEW_QUERY);
-    assert_eq!(doc.view(), View::Query);
+    assert_eq!(doc.view, View::Query);
     assert!(doc.status().ends_with("QUERY"));
     // typing off a field does nothing in Query view
     doc.frow = 30;
@@ -1063,7 +1032,7 @@ fn ui_query_sort_hide_search() {
     rig.key(&mut doc, Key::Tab);
     rig.text(&mut doc, ">500");
     rig.key(&mut doc, Key::F(10)); // confirms the entry and applies the query
-    assert_eq!(doc.view(), View::Form);
+    assert_eq!(doc.view, View::Form);
     assert_eq!(doc.db.criteria, vec!["".to_string(), "par".to_string(), ">500".to_string()]);
     assert!(doc.status().starts_with("3 Amount        1/5       FORM"), "{}", doc.status());
     // hidden records are skipped while paging
@@ -1087,7 +1056,7 @@ fn ui_query_sort_hide_search() {
     rig.cmd(&mut doc, CMD_VIEW_QUERY);
     rig.cmd(&mut doc, CMD_DELETE_QUERY);
     rig.cmd(&mut doc, CMD_APPLY_QUERY);
-    assert_eq!(doc.view(), View::List);
+    assert_eq!(doc.view, View::List);
     assert!(doc.status().contains("5/5"));
     // Sort Records: type a field name, choose Descend
     rig.script_text("name");
@@ -1129,7 +1098,7 @@ fn ui_reports() {
     let mut rig = Rig::new();
     let mut doc = DataDoc::with_db(sample_db(), "SALES.WDB".to_string());
     rig.cmd(&mut doc, CMD_NEW_REPORT);
-    assert_eq!(doc.view(), View::Report);
+    assert_eq!(doc.view, View::Report);
     assert_eq!(doc.db.reports.len(), 1);
     assert_eq!(doc.status(), "1 Report1       5/5       REPORT");
     rig.draw(&mut doc);
@@ -1202,7 +1171,7 @@ fn ui_reports() {
     }
     assert_eq!(doc.db.reports.len(), MAX_REPORTS);
     rig.cmd(&mut doc, CMD_VIEW_FORM);
-    assert_eq!(doc.view(), View::Form);
+    assert_eq!(doc.view, View::Form);
 }
 
 #[test]

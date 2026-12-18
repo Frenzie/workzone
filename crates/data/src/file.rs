@@ -228,9 +228,7 @@ pub fn load_native(text: &str) -> Result<Loaded, String> {
                 }
             }
             "REPORT" => {
-                if let Some(r) = report.take() {
-                    db.reports.push(r);
-                }
+                db.reports.extend(report.take());
                 report = Some(Report::new(&unesc(rest)));
             }
             "RWIDTHS" => {
@@ -248,11 +246,7 @@ pub fn load_native(text: &str) -> Result<Loaded, String> {
                     }
                 }
             }
-            "ENDREPORT" => {
-                if let Some(r) = report.take() {
-                    db.reports.push(r);
-                }
-            }
+            "ENDREPORT" => db.reports.extend(report.take()),
             "REC" => {
                 if db.records.len() >= MAX_RECORDS {
                     continue;
@@ -265,9 +259,7 @@ pub fn load_native(text: &str) -> Result<Loaded, String> {
             _ => {}
         }
     }
-    if let Some(r) = report.take() {
-        db.reports.push(r);
-    }
+    db.reports.extend(report);
     db.reports.truncate(MAX_REPORTS);
     // drop references to fields that are not there
     let n = db.fields.len();
@@ -334,7 +326,7 @@ pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-pub fn load_csv(text: &str) -> Result<Loaded, String> {
+pub fn load_csv(text: &str) -> Result<Database, String> {
     let rows = parse_csv(text);
     let mut db = Database::new();
     let head = match rows.first() {
@@ -343,8 +335,7 @@ pub fn load_csv(text: &str) -> Result<Loaded, String> {
     };
     let ncols = rows.iter().map(|r| r.len()).max().unwrap_or(0).min(MAX_FIELDS);
     for i in 0..ncols {
-        let raw = head.get(i).map(|s| s.as_str()).unwrap_or("");
-        let name = db.unique_name(if raw.trim().is_empty() { "" } else { raw });
+        let name = db.unique_name(head.get(i).map(|s| s.as_str()).unwrap_or(""));
         db.fields.push(Field::new(&name));
     }
     for r in rows.iter().skip(1).take(MAX_RECORDS) {
@@ -359,5 +350,5 @@ pub fn load_csv(text: &str) -> Result<Loaded, String> {
         f.width = (longest.max(f.name.chars().count()) + 1).clamp(6, 30);
     }
     db.make_default_form();
-    Ok(Loaded { db, list_view: true })
+    Ok(db)
 }

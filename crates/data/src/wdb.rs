@@ -300,7 +300,6 @@ struct RepBuild {
     name: String,
     widths: Vec<(usize, usize)>,
     kinds: HashMap<usize, usize>,
-    /// (row, col, format byte, kind of cell, payload)
     cells: Vec<(usize, usize, CellData)>,
 }
 
@@ -356,18 +355,14 @@ pub fn load_wdb(data: &[u8]) -> Result<Database, String> {
                 continue;
             }
             0x5417 => {
-                if let Some(r) = cur_rep.take() {
-                    reports.push(r);
-                }
+                reports.extend(cur_rep.take());
                 let name_bytes = p.get(..16.min(p.len())).unwrap_or(&[]);
                 cur_rep = Some(RepBuild { name: zstr(name_bytes, 0), widths: Vec::new(), kinds: HashMap::new(), cells: Vec::new() });
                 section = Section::Report;
                 continue;
             }
             0x5418 => {
-                if let Some(r) = cur_rep.take() {
-                    reports.push(r);
-                }
+                reports.extend(cur_rep.take());
                 section = Section::Main;
                 continue;
             }
@@ -496,9 +491,7 @@ pub fn load_wdb(data: &[u8]) -> Result<Database, String> {
             }
         }
     }
-    if let Some(r) = cur_rep.take() {
-        reports.push(r);
-    }
+    reports.extend(cur_rep);
 
     let mut nfields = names.keys().copied().max().map_or(0, |m| m + 1);
     if let Some(m) = cells.iter().map(|c| c.1).max() {

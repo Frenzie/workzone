@@ -214,10 +214,7 @@ pub fn eval_cell(db: &Database, text: &str, rec: Option<usize>, scope: &[usize],
         expr.splice(s..e, rep);
     }
     let expr: String = expr.into_iter().collect();
-    let v = match rec {
-        Some(r) => db.eval_for_record(&expr, r),
-        None => db.eval_for_record(&expr, usize::MAX),
-    };
+    let v = db.eval_for_record(&expr, rec.unwrap_or(usize::MAX));
     // a calculation is shown the way the first field it mentions is shown
     let fmt = db.first_field_in(body).map(|f| db.fields[f].format).unwrap_or(Format::General);
     match v {
@@ -291,8 +288,7 @@ impl Report {
     fn render(&self, db: &Database, row: &ReportRow, rec: Option<usize>, scope: &[usize]) -> String {
         let mut line: Vec<char> = Vec::new();
         let mut x = 0usize;
-        let last = row.cells.iter().rposition(|c| !c.is_empty());
-        let last = match last {
+        let last = match row.cells.iter().rposition(|c| !c.is_empty()) {
             Some(l) => l,
             None => return String::new(),
         };

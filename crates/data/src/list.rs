@@ -14,10 +14,6 @@ impl DataDoc {
         self.db.fields.get(c).map(|f| f.width).unwrap_or(DEFAULT_WIDTH).clamp(1, MAX_WIDTH)
     }
 
-    fn list_page(&self) -> usize {
-        (self.inner.h - 2).max(1) as usize
-    }
-
     /// The selected block (the cursor cell when nothing is extended).
     pub(crate) fn sel(&self) -> Sel {
         let mut s = Sel {
@@ -46,7 +42,7 @@ impl DataDoc {
         self.sel_cols = false;
     }
 
-    fn list_goto(&mut self, row: usize, col: usize, extend: bool) {
+    pub(crate) fn list_goto(&mut self, row: usize, col: usize, extend: bool) {
         self.lrow = row.min(self.list_rows_total() - 1);
         self.lcol = col.min(MAX_FIELDS - 1);
         if !extend {
@@ -55,9 +51,9 @@ impl DataDoc {
     }
 
     /// Rows of a selection that hold records, and its columns that are fields.
-    fn sel_cells(&self, s: &Sel) -> (Vec<usize>, Vec<usize>) {
-        let rows: Vec<usize> = (s.r0..=s.r1.min(self.visible.len().saturating_sub(1))).filter(|r| *r < self.visible.len()).collect();
-        let cols: Vec<usize> = (s.c0..=s.c1.min(self.db.fields.len().saturating_sub(1))).filter(|c| *c < self.db.fields.len()).collect();
+    pub(crate) fn sel_cells(&self, s: &Sel) -> (Vec<usize>, Vec<usize>) {
+        let rows: Vec<usize> = (s.r0..(s.r1 + 1).min(self.visible.len())).collect();
+        let cols: Vec<usize> = (s.c0..(s.c1 + 1).min(self.db.fields.len())).collect();
         (rows, cols)
     }
 
@@ -72,7 +68,7 @@ impl DataDoc {
 
     pub(crate) fn list_key(&mut self, ui: &mut Ui, k: KeyEvent) -> bool {
         let ext = k.shift || self.extend;
-        let page = self.list_page();
+        let page = (self.inner.h - 2).max(1) as usize;
         let last_field = self.db.fields.len().saturating_sub(1);
         let (r, c) = (self.lrow, self.lcol);
         if let Key::F(8) = k.key {
@@ -115,11 +111,7 @@ impl DataDoc {
             Key::Tab if k.shift => self.list_goto(r, c.saturating_sub(1), false),
             Key::Tab => self.list_goto(r, c + 1, false),
             Key::BackTab => self.list_goto(r, c.saturating_sub(1), false),
-            Key::Enter => {
-                if self.pending.is_some() {
-                    self.list_finish_pending(ui);
-                }
-            }
+            Key::Enter => self.list_finish_pending(ui),
             Key::Esc => {
                 if self.pending.is_some() {
                     self.pending = None;
@@ -134,7 +126,7 @@ impl DataDoc {
             Key::F(3) => self.list_start_pending(k.shift),
             Key::Delete => self.list_clear(ui),
             Key::Backspace => self.list_begin(ui, None, false),
-            Key::Char(ch) if !k.ctrl => self.list_begin(ui, Some(ch), false),
+            Key::Char(ch) => self.list_begin(ui, Some(ch), false),
             _ => return false,
         }
         true
@@ -257,7 +249,6 @@ impl DataDoc {
         if rows.is_empty() || cols.is_empty() {
             return;
         }
-        // a block of cells
         let block: Vec<Vec<String>> = rows.iter().map(|&r| cols.iter().map(|&c| self.db.raw(self.visible[r], c).to_string()).collect()).collect();
         if !p.copy {
             for &r in &rows {
@@ -454,9 +445,8 @@ impl DataDoc {
         if !self.design_ok(ui) {
             return;
         }
-        let at = self.sel().c0.min(self.db.fields.len());
         if let Some(name) = tui::prompt(ui, "Insert Field", "Field ~name:", "", 15) {
-            match self.db.insert_field(at, &name) {
+            match self.db.insert_field(self.sel().c0, &name) {
                 Ok(f) => {
                     self.db.add_field_to_form(f);
                     self.lcol = f;
@@ -568,12 +558,11 @@ impl DataDoc {
         }
         match self.view {
             View::List => {
-                let block: Vec<Vec<String>> = text
+                let mut block: Vec<Vec<String>> = text
                     .split('\n')
                     .map(|l| l.strip_suffix('\r').unwrap_or(l))
                     .map(|l| l.split('\t').map(text_entry).collect::<Vec<String>>())
                     .collect();
-                let mut block = block;
                 while block.last().map_or(false, |r| r.iter().all(|c| c.is_empty())) {
                     block.pop();
                 }
@@ -597,19 +586,12 @@ impl DataDoc {
                     self.touch();
                 }
             }
-            View::Report => {
-                let (row, col) = (self.rrow, self.rcol);
-                if let Some(r) = self.db.reports.get_mut(self.cur_report).and_then(|r| r.rows.get_mut(row)) {
-                    r.set(col, text.lines().next().unwrap_or("").split('\t').next().unwrap_or(""));
-                    self.dirty = true;
-                }
-            }
+            View::Report => self.report_set(text.lines().next().unwrap_or("").split('\t').next().unwrap_or("")),
         }
     }
 
     // ---------- mouse ----------
 
-    /// The list cell at a screen position inside the grid.
     fn list_cell_at(&self, inner: Rect, x: i32, y: i32) -> (usize, usize) {
         let row = self.ltop + (y - inner.y - 1).max(0) as usize;
         let mut cx = inner.x + HDR_W;

@@ -120,12 +120,6 @@ pub struct Database {
     alias_cache: RefCell<HashMap<String, String>>,
 }
 
-impl Default for Database {
-    fn default() -> Self {
-        Database::new()
-    }
-}
-
 enum St {
     Todo,
     Busy,
@@ -207,9 +201,6 @@ fn alias_of(i: usize) -> String {
 /// blank on the right, like values in a spreadsheet column.
 pub fn place(s: &str, width: usize, align: Align) -> String {
     let n = s.chars().count();
-    if width == 0 {
-        return String::new();
-    }
     match align {
         Align::Right if n < width => {
             let mut out = " ".repeat(width - 1 - n);
@@ -310,7 +301,7 @@ impl Database {
             }
             let boundary = i == 0 || !is_ident_char(src[i - 1]);
             let mut hit = None;
-            if boundary && (c.is_alphanumeric() || c == '_') {
+            if boundary && is_ident_char(c) {
                 for (nm, idx) in &names {
                     let end = i + nm.len();
                     if end <= low.len() && low[i..end] == nm[..] {
@@ -353,7 +344,6 @@ impl Database {
         out
     }
 
-    /// The first field a formula mentions.
     pub fn first_field_in(&self, formula: &str) -> Option<usize> {
         let a = self.aliased(formula);
         let mut rest = a.as_str();
@@ -457,9 +447,6 @@ impl Database {
     }
 
     pub fn delete_field(&mut self, idx: usize) {
-        if idx >= self.fields.len() {
-            return;
-        }
         self.fields.remove(idx);
         for r in &mut self.records {
             if r.cells.len() > idx {
@@ -489,16 +476,6 @@ impl Database {
     /// Reorder the fields: `order[new] = old`. `order` must be a permutation.
     pub fn permute_fields(&mut self, order: &[usize]) {
         let n = self.fields.len();
-        if order.len() != n {
-            return;
-        }
-        let mut seen = vec![false; n];
-        for &o in order {
-            if o >= n || seen[o] {
-                return;
-            }
-            seen[o] = true;
-        }
         let mut new_of_old = vec![0usize; n];
         for (new, &old) in order.iter().enumerate() {
             new_of_old[old] = new;
@@ -534,9 +511,6 @@ impl Database {
     }
 
     pub fn set_formula(&mut self, field: usize, formula: Option<String>) {
-        if field >= self.fields.len() {
-            return;
-        }
         if formula.is_some() {
             for r in &mut self.records {
                 if let Some(c) = r.cells.get_mut(field) {
@@ -584,17 +558,14 @@ impl Database {
         if self.records.len() >= MAX_RECORDS {
             return false;
         }
-        let at = at.min(self.records.len());
         self.records.insert(at, Record::default());
         self.invalidate_all();
         true
     }
 
     pub fn delete_record(&mut self, idx: usize) {
-        if idx < self.records.len() {
-            self.records.remove(idx);
-            self.invalidate_all();
-        }
+        self.records.remove(idx);
+        self.invalidate_all();
     }
 
     pub fn shown_count(&self) -> usize {
@@ -664,9 +635,7 @@ impl Database {
         if cache.len() < self.records.len() {
             cache.resize(self.records.len(), None);
         }
-        if rec < cache.len() {
-            cache[rec] = Some(rc.clone());
-        }
+        cache[rec] = Some(rc.clone());
         rc
     }
 
@@ -808,15 +777,11 @@ impl Database {
 
     /// Put a field that is not on the form yet on the first free line at the bottom.
     pub fn add_field_to_form(&mut self, field: usize) {
-        if field >= self.fields.len() || self.item_of_field(field).is_some() {
-            return;
-        }
-        let row = self.form.iter().map(|it| it.row() + 1).max().unwrap_or(1).min(FORM_ROWS - 1);
+        let row = self.form_height().clamp(1, FORM_ROWS - 1);
         let width = self.fields[field].width.max(15).min(60);
         self.form.push(FormItem::Field { row, col: 0, field, width, show_name: true });
     }
 
-    /// Last form row that holds anything.
     pub fn form_height(&self) -> usize {
         self.form.iter().map(|it| it.row() + 1).max().unwrap_or(0)
     }
@@ -826,9 +791,6 @@ impl Database {
         let h = self.form_height();
         let mut grid: Vec<Vec<char>> = vec![Vec::new(); h];
         let mut put = |row: usize, col: usize, s: &str| {
-            if row >= h {
-                return;
-            }
             let line = &mut grid[row];
             for (i, ch) in s.chars().enumerate() {
                 let x = col + i;

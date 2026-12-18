@@ -1,7 +1,7 @@
 //! Database tool: records and fields with a Form view (data entry and form
 //! design in one), a List view, a Query view and reports.
 
-pub mod cmds;
+mod cmds;
 mod cx;
 mod file;
 mod form;
@@ -20,8 +20,7 @@ use common::{Ctx, Doc, DocKind};
 use std::path::{Path, PathBuf};
 use tui::{Key, KeyEvent, Menu, MouseEvent, Rect, Ui};
 
-pub use model::{Database, Field, FormItem, Record, FORM_COLS, FORM_ROWS, MAX_FIELDS, MAX_RECORDS};
-pub use report::{Report, ReportRow, RowKind};
+use model::{Database, FormItem, FORM_COLS, FORM_ROWS, MAX_FIELDS, MAX_RECORDS};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
@@ -190,20 +189,10 @@ impl DataDoc {
             return Ok(DataDoc::with_db(db, title));
         }
         let text = String::from_utf8_lossy(&data);
-        let l = file::load_csv(&text)?;
-        let mut d = DataDoc::with_db(l.db, title);
+        let mut d = DataDoc::with_db(file::load_csv(&text)?, title);
         d.view = View::List;
         d.sync();
         Ok(d)
-    }
-
-    /// Read access to the data (for other tools, such as mail merge).
-    pub fn database(&self) -> &Database {
-        &self.db
-    }
-
-    pub fn view(&self) -> View {
-        self.view
     }
 
     // ---------- shared state upkeep ----------
@@ -235,9 +224,7 @@ impl DataDoc {
                 self.moving = None;
             }
         }
-        if self.db.criteria.len() > self.db.fields.len() {
-            self.db.criteria.truncate(self.db.fields.len());
-        }
+        self.db.criteria.truncate(self.db.fields.len());
         self.cur_report = self.cur_report.min(self.db.reports.len().saturating_sub(1));
         if self.view == View::Report && self.db.reports.is_empty() {
             self.view = View::Form;
@@ -300,7 +287,7 @@ impl DataDoc {
             tui::alert(ui, "This field is calculated by a formula. Type a new formula (starting with =) or clear the field first.");
             return false;
         }
-        if rec >= MAX_RECORDS || (rec >= self.db.records.len() && !t.is_empty() && self.db.records.len() >= MAX_RECORDS) {
+        if rec >= MAX_RECORDS {
             tui::alert(ui, "The database is full.");
             return false;
         }
@@ -518,7 +505,7 @@ impl DataDoc {
                     String::new()
                 }
             }
-            View::Report => self.db.reports.get(self.cur_report).and_then(|r| r.rows.get(self.rrow)).map(|r| r.cell(self.rcol).to_string()).unwrap_or_default(),
+            View::Report => self.report_cell(),
         }
     }
 
@@ -693,7 +680,7 @@ impl Doc for DataDoc {
         match self.view {
             View::Form | View::Query => self.form_mouse(ui, m, frame, Rect::new(inner.x + 2, inner.y, (inner.w - 2).max(1), inner.h)),
             View::List => self.list_mouse(ui, m, frame, inner),
-            View::Report => self.report_mouse(ui, m, frame, inner),
+            View::Report => self.report_mouse(ui, m, inner),
         }
         self.sync();
     }

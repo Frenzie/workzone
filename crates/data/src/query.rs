@@ -239,13 +239,6 @@ fn field_compare(db: &Database, leaf: &str) -> Option<(usize, Op, Operand)> {
     Some((field, op, simple_operand(operand)?))
 }
 
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Number(n) => *n != 0.0,
-        _ => false,
-    }
-}
-
 fn eval_leaf(db: &Database, rec: usize, field: usize, leaf: &str) -> bool {
     let leaf = leaf.trim();
     if leaf.is_empty() {
@@ -282,7 +275,7 @@ fn eval_leaf_expr(db: &Database, rec: usize, expr: &str) -> bool {
     if let Some((f, op, operand)) = field_compare(db, expr) {
         return compare(db, rec, f, op, &operand);
     }
-    truthy(&db.eval_for_record(expr, rec))
+    matches!(db.eval_for_record(expr, rec), Value::Number(n) if n != 0.0)
 }
 
 fn eval_node(db: &Database, rec: usize, field: usize, n: &Node) -> bool {

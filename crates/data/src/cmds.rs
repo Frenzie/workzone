@@ -66,17 +66,6 @@ pub const CMD_REPORTS: u32 = B + 74;
 /// The first of up to eight "show report N" commands.
 pub const CMD_VIEW_REPORT: u32 = B + 80;
 
-fn ask_decimals(ui: &mut Ui, title: &str) -> Option<u8> {
-    let s = tui::prompt(ui, title, "Number of ~decimals:", "2", 3)?;
-    match s.parse::<u8>() {
-        Ok(n) if n <= 7 => Some(n),
-        _ => {
-            tui::alert(ui, "Number of decimals must be between 0 and 7.");
-            None
-        }
-    }
-}
-
 fn ask_time_date(ui: &mut Ui) -> Option<Format> {
     let mut d = Dialog::new("Time/Date", 58, 13);
     let show = d.radio(2, 1, "Show:", &["~Month, day, year", "Month, ~year", "Month, ~day", "Month ~only", "~Hour, minute, second", "Ho~ur, minute"], 0);
@@ -86,43 +75,18 @@ fn ask_time_date(ui: &mut Ui) -> Option<Format> {
     d.run(ui)?;
     let long = d.selected(date) == 1;
     let h12 = d.selected(time) == 1;
-    let f = match d.selected(show) {
-        0 => {
-            if long {
-                DateFmt::MDYLong
-            } else {
-                DateFmt::MDYShort
-            }
-        }
-        1 => {
-            if long {
-                DateFmt::MYLong
-            } else {
-                DateFmt::MYShort
-            }
-        }
-        2 => {
-            if long {
-                DateFmt::MDLong
-            } else {
-                DateFmt::MDShort
-            }
-        }
-        3 => DateFmt::MonthOnly,
-        4 => {
-            if h12 {
-                DateFmt::HMS12
-            } else {
-                DateFmt::HMS24
-            }
-        }
-        _ => {
-            if h12 {
-                DateFmt::HM12
-            } else {
-                DateFmt::HM24
-            }
-        }
+    let f = match (d.selected(show), long, h12) {
+        (0, false, _) => DateFmt::MDYShort,
+        (0, true, _) => DateFmt::MDYLong,
+        (1, false, _) => DateFmt::MYShort,
+        (1, true, _) => DateFmt::MYLong,
+        (2, false, _) => DateFmt::MDShort,
+        (2, true, _) => DateFmt::MDLong,
+        (3, ..) => DateFmt::MonthOnly,
+        (4, _, true) => DateFmt::HMS12,
+        (4, _, false) => DateFmt::HMS24,
+        (_, _, true) => DateFmt::HM12,
+        (_, _, false) => DateFmt::HM24,
     };
     Some(Format::DateTime(f))
 }
@@ -254,10 +218,7 @@ impl DataDoc {
     /// The fields a Format command applies to.
     fn format_targets(&self) -> Vec<usize> {
         match self.view {
-            View::List => {
-                let s = self.sel();
-                (s.c0..=s.c1.min(self.db.fields.len().saturating_sub(1))).filter(|c| *c < self.db.fields.len()).collect()
-            }
+            View::List => self.sel_cells(&self.sel()).1,
             View::Form => self.form_field_under().into_iter().collect(),
             _ => Vec::new(),
         }
@@ -275,6 +236,15 @@ impl DataDoc {
         self.touch();
     }
 
+    fn format_with_decimals(&mut self, ui: &mut Ui, title: &str, format: fn(u8) -> Format) {
+        if let Some(s) = tui::prompt(ui, title, "Number of ~decimals:", "2", 3) {
+            match s.parse::<u8>() {
+                Ok(n) if n <= 7 => self.set_format(ui, format(n)),
+                _ => tui::alert(ui, "Number of decimals must be between 0 and 7."),
+            }
+        }
+    }
+
     fn style_dialog(&mut self, ui: &mut Ui) {
         let targets = self.format_targets();
         let label = if self.view == View::Form && targets.is_empty() {
@@ -282,17 +252,16 @@ impl DataDoc {
         } else {
             None
         };
-        if targets.is_empty() && label.is_none() {
-            tui::alert(ui, "Move the cursor to a field or label first.");
-            return;
-        }
         let (align, style) = match (targets.first(), label) {
             (Some(&f), _) => (self.db.fields[f].align, self.db.fields[f].style),
             (None, Some(i)) => match &self.db.form[i] {
                 FormItem::Label { style, .. } => (Align::Left, *style),
                 _ => (Align::General, Style::default()),
             },
-            _ => return,
+            _ => {
+                tui::alert(ui, "Move the cursor to a field or label first.");
+                return;
+            }
         };
         let asel = match align {
             Align::General => 0,
@@ -458,12 +427,7 @@ impl DataDoc {
             let (row, f) = (pos / nf, pos % nf);
             if hit(self, self.visible[row], f) {
                 if self.view == View::List {
-                    self.lrow = row;
-                    self.lcol = f;
-                    self.arow = row;
-                    self.acol = f;
-                    self.sel_rows = false;
-                    self.sel_cols = false;
+                    self.list_goto(row, f, false);
                 } else {
                     self.cur_rec = self.visible[row];
                     self.form_goto_field(f);
@@ -488,12 +452,8 @@ impl DataDoc {
         }
     }
 
-    fn unique_report_name(&self, base: &str) -> String {
-        let taken = |n: &str| self.db.reports.iter().any(|r| r.name.eq_ignore_ascii_case(n));
-        if !base.is_empty() && !taken(base) {
-            return base.to_string();
-        }
-        (1..100).map(|i| format!("Report{}", i)).find(|n| !taken(n)).unwrap_or_else(|| "Report".to_string())
+    fn unique_report_name(reports: &[Report]) -> String {
+        (1..100).map(|i| format!("Report{}", i)).find(|n| !reports.iter().any(|r| r.name.eq_ignore_ascii_case(n))).unwrap_or_default()
     }
 
     fn new_report(&mut self, ui: &mut Ui) {
@@ -505,7 +465,7 @@ impl DataDoc {
             tui::alert(ui, "The database has no fields yet.");
             return;
         }
-        let name = self.unique_report_name("");
+        let name = Self::unique_report_name(&self.db.reports);
         let title = self.title.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or_else(|| self.title.clone());
         let rep = Report::default_for(&self.db, &name, &title);
         self.db.reports.push(rep);
@@ -521,10 +481,9 @@ impl DataDoc {
             return;
         }
         let mut reports = std::mem::take(&mut self.db.reports);
-        let names = |r: &Vec<Report>| r.iter().map(|x| x.name.clone()).collect::<Vec<String>>();
         let mut changed = false;
         let mut d = Dialog::new("Reports", 52, 16);
-        let list = d.list(2, 1, 26, 10, "Re~ports:", names(&reports), self.cur_report.min(reports.len() - 1));
+        let list = d.list(2, 1, 26, 10, "Re~ports:", reports.iter().map(|x| x.name.clone()).collect(), self.cur_report.min(reports.len() - 1));
         let name = d.text(2, 11, "~Name:", 15, "");
         d.button(34, 2, "  ~View  ", 1, true);
         d.button(34, 4, " ~Rename ", 10, false);
@@ -555,11 +514,7 @@ impl DataDoc {
                 _ => {
                     if sel < reports.len() && reports.len() < MAX_REPORTS {
                         let mut copy = reports[sel].clone();
-                        copy.name = if free {
-                            typed.chars().take(15).collect()
-                        } else {
-                            (1..100).map(|i| format!("Report{}", i)).find(|n| !reports.iter().any(|r| r.name.eq_ignore_ascii_case(n))).unwrap_or_default()
-                        };
+                        copy.name = if free { typed.chars().take(15).collect() } else { Self::unique_report_name(&reports) };
                         reports.push(copy);
                         changed = true;
                     }
@@ -589,7 +544,11 @@ impl DataDoc {
         }
     }
 
-    fn ask_record_or_field(ui: &mut Ui, title: &str) -> Option<bool> {
+    fn ask_record_or_field(&self, ui: &mut Ui, title: &str) -> Option<bool> {
+        let s = self.sel();
+        if s.rows || s.cols {
+            return Some(s.rows);
+        }
         let mut d = Dialog::new(title, 36, 8);
         let r = d.radio(2, 1, "", &["~Record", "~Field"], 0);
         d.ok_cancel();
@@ -626,15 +585,11 @@ impl DataDoc {
                 View::List => self.list_start_pending(false),
                 _ => {}
             },
-            CMD_COPY => {
-                if v == View::List {
-                    self.list_start_pending(true);
-                }
-            }
+            CMD_COPY if v == View::List => self.list_start_pending(true),
             CMD_CLEAR => match v {
                 View::Form | View::Query => self.form_clear(ui),
                 View::List => self.list_clear(ui),
-                View::Report => self.report_clear(),
+                View::Report => self.report_set(""),
             },
             CMD_DELETE => match v {
                 View::Form => {
@@ -643,21 +598,11 @@ impl DataDoc {
                         self.touch();
                     }
                 }
-                View::List => {
-                    let s = self.sel();
-                    let records = if s.rows {
-                        Some(true)
-                    } else if s.cols {
-                        Some(false)
-                    } else {
-                        Self::ask_record_or_field(ui, "Delete Record/Field")
-                    };
-                    match records {
-                        Some(true) => self.list_delete_records(),
-                        Some(false) => self.list_delete_fields(ui),
-                        None => {}
-                    }
-                }
+                View::List => match self.ask_record_or_field(ui, "Delete Record/Field") {
+                    Some(true) => self.list_delete_records(),
+                    Some(false) => self.list_delete_fields(ui),
+                    None => {}
+                },
                 View::Report => self.report_delete(ui),
                 View::Query => {}
             },
@@ -671,21 +616,11 @@ impl DataDoc {
                         }
                     }
                 }
-                View::List => {
-                    let s = self.sel();
-                    let records = if s.rows {
-                        Some(true)
-                    } else if s.cols {
-                        Some(false)
-                    } else {
-                        Self::ask_record_or_field(ui, "Insert Record/Field")
-                    };
-                    match records {
-                        Some(true) => self.list_insert_records(ui),
-                        Some(false) => self.list_insert_field(ui),
-                        None => {}
-                    }
-                }
+                View::List => match self.ask_record_or_field(ui, "Insert Record/Field") {
+                    Some(true) => self.list_insert_records(ui),
+                    Some(false) => self.list_insert_field(ui),
+                    None => {}
+                },
                 View::Report => self.report_insert(ui),
                 View::Query => {}
             },
@@ -707,12 +642,12 @@ impl DataDoc {
             CMD_REP_FIELD_SUMMARY if v == View::Report => self.report_insert_field(ui, 2),
 
             CMD_PRINT => {
-                if let Some(body) = self.print_body(ui, true) {
+                if let Some(body) = self.print_body(ui) {
                     common::print::print_dialog(ui, &body, &self.db.setup, &self.title);
                 }
             }
             CMD_PREVIEW => {
-                if let Some(body) = self.print_body(ui, true) {
+                if let Some(body) = self.print_body(ui) {
                     common::print::preview_dialog(ui, &body, &self.db.setup, &self.title);
                 }
             }
@@ -727,13 +662,8 @@ impl DataDoc {
                 }
             }
             CMD_INSERT_BREAK | CMD_DELETE_BREAK => self.page_break(ui, cmd == CMD_INSERT_BREAK),
-            CMD_PRINTER_SETUP => {}
 
-            CMD_SEARCH => {
-                if v == View::Form || v == View::List {
-                    self.search_dialog(ui);
-                }
-            }
+            CMD_SEARCH if v == View::Form || v == View::List => self.search_dialog(ui),
             CMD_APPLY_QUERY => {
                 if v == View::Query {
                     let back = self.prev_view;
@@ -755,31 +685,11 @@ impl DataDoc {
             CMD_SORT => self.sort_dialog(ui),
 
             CMD_FMT_GENERAL => self.set_format(ui, Format::General),
-            CMD_FMT_FIXED => {
-                if let Some(n) = ask_decimals(ui, "Fixed") {
-                    self.set_format(ui, Format::Fixed(n));
-                }
-            }
-            CMD_FMT_CURRENCY => {
-                if let Some(n) = ask_decimals(ui, "Currency") {
-                    self.set_format(ui, Format::Currency(n));
-                }
-            }
-            CMD_FMT_COMMA => {
-                if let Some(n) = ask_decimals(ui, "Comma") {
-                    self.set_format(ui, Format::Comma(n));
-                }
-            }
-            CMD_FMT_PERCENT => {
-                if let Some(n) = ask_decimals(ui, "Percent") {
-                    self.set_format(ui, Format::Percent(n));
-                }
-            }
-            CMD_FMT_EXPONENTIAL => {
-                if let Some(n) = ask_decimals(ui, "Exponential") {
-                    self.set_format(ui, Format::Exponential(n));
-                }
-            }
+            CMD_FMT_FIXED => self.format_with_decimals(ui, "Fixed", Format::Fixed),
+            CMD_FMT_CURRENCY => self.format_with_decimals(ui, "Currency", Format::Currency),
+            CMD_FMT_COMMA => self.format_with_decimals(ui, "Comma", Format::Comma),
+            CMD_FMT_PERCENT => self.format_with_decimals(ui, "Percent", Format::Percent),
+            CMD_FMT_EXPONENTIAL => self.format_with_decimals(ui, "Exponential", Format::Exponential),
             CMD_FMT_TRUE_FALSE => self.set_format(ui, Format::TrueFalse),
             CMD_FMT_TIME_DATE => {
                 if let Some(f) = ask_time_date(ui) {
@@ -808,9 +718,6 @@ impl DataDoc {
             c if (CMD_VIEW_REPORT..CMD_VIEW_REPORT + MAX_REPORTS as u32).contains(&c) => {
                 let i = (c - CMD_VIEW_REPORT) as usize;
                 if i < self.db.reports.len() {
-                    if self.view == View::Report {
-                        self.finish_edit(ui);
-                    }
                     self.cur_report = i;
                     self.rrow = 0;
                     self.rcol = 0;
