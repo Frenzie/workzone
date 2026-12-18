@@ -965,7 +965,8 @@ impl SheetDoc {
             ui.screen.reset_clip();
             ui.screen.cursor = None;
             ui.screen.fill(full, ' ', t.text);
-            chart::draw(&mut ui.screen, Rect::new(1, 0, full.w - 2, full.h), &self.charts[ci], &self.sheet, &t, true);
+            let colour = !ui.is_eink();
+            chart::draw(&mut ui.screen, Rect::new(1, 0, full.w - 2, full.h), &self.charts[ci], &self.sheet, &t, colour);
             match ui.read_event(std::time::Duration::from_millis(500)) {
                 tui::Event::Key(_) => break,
                 tui::Event::Mouse(m) if m.kind == MouseKind::Down => break,

@@ -3,6 +3,8 @@
 //! pull-down menus and modal dialog boxes.
 
 pub mod dialog;
+#[cfg(target_os = "linux")]
+mod eink;
 pub mod menu;
 pub mod png;
 pub mod screen;

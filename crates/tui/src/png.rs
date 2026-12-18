@@ -104,7 +104,7 @@ fn double_line(ch: char) -> Option<[u8; 16]> {
     Some(g)
 }
 
-fn glyph(ch: char) -> [u8; 16] {
+pub(crate) fn glyph(ch: char) -> [u8; 16] {
     if let Some(g) = double_line(ch) {
         return g;
     }

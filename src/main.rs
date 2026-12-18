@@ -18,6 +18,7 @@ fn usage() {
     println!("  --keys \"<keys>\"          with --screenshot: press these keys first, for example");
     println!("                           \"alt+f enter 'hello world' f2 ctrl+home shift+down\"");
     println!("  --size <cols>x<rows>     size of the off-screen picture in characters (default 80x25)");
+    println!("  --eink                   run on the screen and touch panel of a Kobo or Kindle e-reader");
     println!("  --help                   show this text");
 }
 
@@ -114,6 +115,7 @@ fn main() {
     let mut shot: Option<String> = None;
     let mut keys: Option<String> = None;
     let mut size = (80, 25);
+    let mut eink = false;
     let mut files: Vec<PathBuf> = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -137,6 +139,7 @@ fn main() {
                     }
                 }
             }
+            "--eink" => eink = true,
             "--help" | "-h" => {
                 usage();
                 return;
@@ -148,6 +151,11 @@ fn main() {
     let headless = shot.is_some();
     let mut ui = if headless {
         Ui::new_headless(size.0, size.1, shot)
+    } else if eink {
+        Ui::new_eink().unwrap_or_else(|e| {
+            eprintln!("workshop: no e-reader screen: {e}");
+            std::process::exit(1)
+        })
     } else {
         match Ui::new_terminal() {
             Ok(ui) => ui,

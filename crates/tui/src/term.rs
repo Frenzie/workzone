@@ -90,6 +90,8 @@ pub struct Ui {
     shot: Option<String>,
     last_click: Option<(i32, i32, std::time::Instant)>,
     force_full: bool,
+    #[cfg(target_os = "linux")]
+    eink: Option<crate::eink::Eink>,
 }
 
 /// A terminal that reports no size gets the classic 80x25; a very small one
@@ -134,7 +136,29 @@ impl Ui {
             shot,
             last_click: None,
             force_full: true,
+            #[cfg(target_os = "linux")]
+            eink: None,
         }
+    }
+
+    /// Take over an e-reader's screen, touch panel and buttons.
+    pub fn new_eink() -> io::Result<Ui> {
+        #[cfg(target_os = "linux")]
+        {
+            let eink = crate::eink::Eink::open()?;
+            let mut ui = Ui::new_headless(eink.cols, eink.rows, None);
+            ui.eink = Some(eink);
+            return Ok(ui);
+        }
+        #[cfg(not(target_os = "linux"))]
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    pub fn is_eink(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.eink.is_some();
+        #[cfg(not(target_os = "linux"))]
+        false
     }
 
     pub fn is_headless(&self) -> bool {
@@ -176,6 +200,10 @@ impl Ui {
 
     /// Send the changed cells to the terminal.
     pub fn flush(&mut self) {
+        #[cfg(target_os = "linux")]
+        if let Some(eink) = &mut self.eink {
+            eink.draw(&self.screen);
+        }
         if !self.live {
             return;
         }
@@ -229,6 +257,10 @@ impl Ui {
     /// Flush, then wait up to `timeout` for the next event.
     pub fn read_event(&mut self, timeout: Duration) -> Event {
         self.flush();
+        #[cfg(target_os = "linux")]
+        if let Some(ev) = self.eink.as_mut().and_then(|eink| eink.read_event(timeout)) {
+            return ev;
+        }
         if !self.live {
             while let Some(ev) = self.script.pop_front() {
                 if matches!(ev, Event::Mouse(m) if m.kind == MouseKind::Move) && !self.want_moves {
