@@ -286,7 +286,13 @@ impl App {
     }
 
     pub fn apply_theme(&self, ui: &mut Ui) {
-        ui.theme = if self.settings.colour && !ui.is_eink() { Theme::colour() } else { Theme::mono() };
+        ui.theme = if ui.is_eink() {
+            Theme::paper()
+        } else if self.settings.colour {
+            Theme::colour()
+        } else {
+            Theme::mono()
+        };
     }
 
     // ------------------------------------------------------------------ menus

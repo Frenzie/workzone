@@ -1,6 +1,6 @@
 //! Colours for every screen element (classic attribute bytes: background nibble, foreground nibble).
 
-use crate::screen::Style;
+use crate::screen::{Style, BOLD, UNDER};
 
 #[derive(Clone, Debug)]
 pub struct Theme {
@@ -112,6 +112,35 @@ impl Theme {
             formula_bar: r,
             scroll_thumb: n,
             win_title_inactive: n,
+        }
+    }
+
+    /// For e-ink, which shows colour 0 as the white page: black only behind what is selected.
+    pub fn paper() -> Theme {
+        let n = Style::dos(0x07);
+        let r = Style::dos(0x70);
+        Theme {
+            menubar: n,
+            menubar_hot: n.with(UNDER),
+            menubar_sel: r,
+            menu: n,
+            menu_hot: n.with(UNDER),
+            menu_sel: r,
+            menu_sel_hot: r.with(UNDER),
+            menu_disabled: Style::dos(0x08),
+            dialog: n,
+            dialog_hot: n.with(UNDER),
+            field: n,
+            field_focus: r,
+            list_sel: r,
+            list_sel_focus: r.with(BOLD),
+            button: n,
+            button_focus: n.with(BOLD),
+            status: n,
+            message: n,
+            win_title: n,
+            formula_bar: n,
+            ..Theme::mono()
         }
     }
 }
