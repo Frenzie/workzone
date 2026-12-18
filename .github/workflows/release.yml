@@ -44,8 +44,22 @@ jobs:
             workshop-*.tar.gz
             workshop-*.zip
 
+  ereader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add armv7-unknown-linux-musleabihf
+      - run: packaging/kobo/package.sh && packaging/kindle/package.sh
+        env:
+          WORKSHOP_VERSION: ${{ github.ref_name }}
+          DIST: ${{ github.workspace }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ereader
+          path: workshop-*.zip
+
   release:
-    needs: build
+    needs: [build, ereader]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:

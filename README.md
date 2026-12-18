@@ -33,6 +33,19 @@ Ready-made programs for Linux, macOS and Windows are attached to each [release](
 
 Unpack the file and run `workshop` from a terminal. It is developed and tested on Linux; the macOS and Windows programs have had little testing.
 
+### E-readers
+
+![Three files open on an e-reader, with the keyboard below](docs/ereader.png)
+
+On an e-reader Workshop draws on the e-ink screen itself, turned on its side, with a keyboard to tap below it. Touch works as the mouse does.
+
+| Reader | File | Install |
+|---|---|---|
+| Kobo | `workshop-<version>-kobo.zip` | Unpack at the top of the reader's storage. With [NickelMenu](https://pgaskin.net/NickelMenu/) installed, Workshop appears in the main menu. The reader restarts when Workshop ends. |
+| Kindle | `workshop-<version>-kindle.zip` | Needs a jailbreak and [KUAL](https://www.mobileread.com/forums/showthread.php?t=203326). Unpack at the top of the reader's storage; Workshop appears in KUAL. |
+
+So far this has only run in an emulated Kobo-type reader (`packaging/kobo/dev.sh` drives one), not on a real one. The Kindle version has never been run at all.
+
 ## Use
 
 ```sh
