@@ -73,14 +73,6 @@ impl Align {
             _ => Align::Left,
         }
     }
-    pub fn index(self) -> usize {
-        match self {
-            Align::Left => 0,
-            Align::Center => 1,
-            Align::Right => 2,
-            Align::Justified => 3,
-        }
-    }
     pub fn from_index(i: usize) -> Align {
         match i {
             1 => Align::Center,
@@ -114,14 +106,6 @@ impl TabAlign {
             'R' => TabAlign::Right,
             'D' => TabAlign::Decimal,
             _ => TabAlign::Left,
-        }
-    }
-    pub fn index(self) -> usize {
-        match self {
-            TabAlign::Left => 0,
-            TabAlign::Center => 1,
-            TabAlign::Right => 2,
-            TabAlign::Decimal => 3,
         }
     }
     pub fn from_index(i: usize) -> TabAlign {
@@ -350,37 +334,23 @@ impl Para {
     pub fn plain(&self) -> String {
         let mut s = String::new();
         for c in &self.text {
-            push_plain(&mut s, c.c);
+            match c.c {
+                LINE_BREAK => s.push('\n'),
+                CODE_PAGE => s.push_str("*page*"),
+                CODE_FILE => s.push_str("*file*"),
+                CODE_DATE => s.push_str("*date*"),
+                CODE_TIME => s.push_str("*time*"),
+                NOTE_MARK => {}
+                c => s.push(c),
+            }
         }
         s
     }
 }
 
-/// Append the plain-text form of one document character.
-pub fn push_plain(s: &mut String, c: char) {
-    match c {
-        LINE_BREAK => s.push('\n'),
-        CODE_PAGE => s.push_str("*page*"),
-        CODE_FILE => s.push_str("*file*"),
-        CODE_DATE => s.push_str("*date*"),
-        CODE_TIME => s.push_str("*time*"),
-        NOTE_MARK => {}
-        c => s.push(c),
-    }
-}
-
 /// Plain text of a run of paragraphs, one line each.
 pub fn text_of(paras: &[Para]) -> String {
-    let mut s = String::new();
-    for (i, p) in paras.iter().enumerate() {
-        if i > 0 {
-            s.push('\n');
-        }
-        for c in &p.text {
-            push_plain(&mut s, c.c);
-        }
-    }
-    s
+    paras.iter().map(Para::plain).collect::<Vec<_>>().join("\n")
 }
 
 /// Turn plain text into paragraphs that all use `fmt` and style `st`.
@@ -401,9 +371,6 @@ pub fn paras_from_text(s: &str, st: u8, fmt: &ParaFmt) -> Vec<Para> {
             }
         }
         out.push(p);
-    }
-    if out.is_empty() {
-        out.push(Para::new(fmt.clone()));
     }
     out
 }
@@ -468,9 +435,6 @@ pub fn delete(paras: &mut Vec<Para>, a: Pos, b: Pos) {
 
 /// Insert a fragment at `at`; returns the position just after the inserted text.
 pub fn insert(paras: &mut Vec<Para>, at: Pos, mut frag: Vec<Para>) -> Pos {
-    if paras.is_empty() {
-        paras.push(Para::new(ParaFmt::default()));
-    }
     let at = clamp_pos(paras, at);
     if frag.is_empty() {
         return at;

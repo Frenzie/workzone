@@ -5,17 +5,12 @@ use crate::model::*;
 use crate::WordDoc;
 
 impl WordDoc {
-    /// Columns that lines are wrapped to.
     pub(crate) fn wrap_width(&self) -> usize {
         if self.wrap_screen {
             self.win_cols.saturating_sub(1).max(20)
         } else {
             self.setup.text_cols()
         }
-    }
-
-    pub(crate) fn layout_cfg(&self) -> Cfg {
-        Cfg { width: self.wrap_width(), default_tab: self.default_tab, show_notes: self.show_notes }
     }
 
     /// Throw away every cached layout (after a change that affects all paragraphs).
@@ -28,11 +23,7 @@ impl WordDoc {
 
     /// Bring layouts, the row index and the page breaks up to date. Cheap when nothing changed.
     pub(crate) fn update(&mut self) {
-        if self.paras.is_empty() {
-            self.paras.push(Para::new(ParaFmt::default()));
-            self.stale = true;
-        }
-        let cfg = self.layout_cfg();
+        let cfg = Cfg { width: self.wrap_width(), default_tab: self.default_tab, show_notes: self.show_notes };
         let key = (cfg.width, cfg.show_notes, (cfg.default_tab * 1000.0).round() as i64);
         if key != self.layout_key {
             self.layout_key = key;
@@ -46,7 +37,6 @@ impl WordDoc {
                 p.lay = Some(layout_para(&p.text, &p.notes, &p.fmt, &cfg));
             }
         }
-        // row index
         self.row_start.clear();
         self.row_start.reserve(self.paras.len() + 1);
         let mut g = 0usize;
@@ -55,17 +45,13 @@ impl WordDoc {
             g += p.lay.as_ref().map(|l| l.lines.len()).unwrap_or(1);
         }
         self.row_start.push(g);
-        // page breaks
-        let per = self.setup.text_rows().max(1);
+        let per = self.setup.text_rows();
         self.page_starts.clear();
         self.page_starts.push(0);
         let mut used = 0usize;
         let mut g = 0usize;
         for p in &self.paras {
-            let lay = match &p.lay {
-                Some(l) => l,
-                None => continue,
-            };
+            let Some(lay) = &p.lay else { continue };
             let n = lay.lines.len();
             if !lay.has_break {
                 if p.fmt.keep_together && n <= per && used > 0 && used + n > per {
@@ -155,15 +141,11 @@ impl WordDoc {
         (page, self.page_starts.len().max(1))
     }
 
-    pub(crate) fn is_page_start(&self, g: usize) -> bool {
-        self.page_starts.binary_search(&g).is_ok()
-    }
-
     // ---- positions ----
 
     pub(crate) fn doc_end(&self) -> Pos {
-        let p = self.paras.len().saturating_sub(1);
-        Pos::new(p, self.paras.get(p).map(|x| x.len()).unwrap_or(0))
+        let p = self.paras.len() - 1;
+        Pos::new(p, self.paras[p].len())
     }
 
     pub(crate) fn next_pos(&self, pos: Pos) -> Pos {
@@ -257,8 +239,7 @@ impl WordDoc {
     pub(crate) fn select_all(&mut self) {
         self.ext = false;
         self.ext_level = 0;
-        let e = self.doc_end();
-        self.select_range(Pos::new(0, 0), e);
+        self.select_range(Pos::new(0, 0), self.doc_end());
     }
 
     /// F8 grows the selection (word, sentence, paragraph, document); Shift+F8 shrinks it.
@@ -406,22 +387,7 @@ impl WordDoc {
         let want = self.want_x.unwrap_or(x);
         let first = self.top.min(total - 1);
         let last = (self.top + self.win_rows.max(1) - 1).min(total - 1);
-        let mut found = None;
-        if top {
-            for r in first..=last {
-                if let Some(p) = self.pos_on_row(r, want) {
-                    found = Some(p);
-                    break;
-                }
-            }
-        } else {
-            for r in (first..=last).rev() {
-                if let Some(p) = self.pos_on_row(r, want) {
-                    found = Some(p);
-                    break;
-                }
-            }
-        }
+        let found = if top { (first..=last).find_map(|r| self.pos_on_row(r, want)) } else { (first..=last).rev().find_map(|r| self.pos_on_row(r, want)) };
         if let Some(p) = found {
             self.move_to(p, extend);
             self.want_x = Some(want);
@@ -440,7 +406,6 @@ impl WordDoc {
         self.move_to(pos, extend);
     }
 
-    /// Scroll so the cursor is inside the window.
     pub(crate) fn scroll_to_cursor(&mut self) {
         let (row, x) = self.row_of(self.cur);
         let rows = self.win_rows.max(1);
@@ -476,15 +441,7 @@ impl WordDoc {
     /// First position on a page (pages count from 1).
     pub(crate) fn page_pos(&self, page: usize) -> Option<Pos> {
         let g = *self.page_starts.get(page.checked_sub(1)?)?;
-        let total = self.total_rows();
-        let mut r = g;
-        while r < total {
-            if let Some(p) = self.pos_on_row(r, 0) {
-                return Some(p);
-            }
-            r += 1;
-        }
-        Some(self.doc_end())
+        Some((g..self.total_rows()).find_map(|r| self.pos_on_row(r, 0)).unwrap_or(self.doc_end()))
     }
 
     /// All bookmarks in document order: (name, position).

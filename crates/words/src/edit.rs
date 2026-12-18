@@ -101,9 +101,6 @@ impl WordDoc {
             }
             self.redo.clear();
         }
-        if self.paras.is_empty() {
-            self.paras.push(Para::new(ParaFmt::default()));
-        }
         self.dirty = true;
         self.stale = true;
         self.follow = true;
@@ -117,9 +114,6 @@ impl WordDoc {
         let old_len = r.old.len();
         let removed: Vec<Para> = self.paras.splice(start..end, r.old).collect();
         let back = UndoRec { start, old: removed, new_len: old_len, cur: self.cur, anchor: self.anchor };
-        if self.paras.is_empty() {
-            self.paras.push(Para::new(ParaFmt::default()));
-        }
         self.cur = clamp_pos(&self.paras, r.cur);
         self.anchor = r.anchor.map(|a| clamp_pos(&self.paras, a));
         self.ins_style = None;
@@ -134,26 +128,18 @@ impl WordDoc {
 
     pub(crate) fn undo_once(&mut self) -> bool {
         self.typing_run = None;
-        match self.undo.pop() {
-            Some(r) => {
-                let back = self.swap_rec(r);
-                self.redo.push(back);
-                true
-            }
-            None => false,
-        }
+        let Some(r) = self.undo.pop() else { return false };
+        let back = self.swap_rec(r);
+        self.redo.push(back);
+        true
     }
 
     pub(crate) fn redo_once(&mut self) -> bool {
         self.typing_run = None;
-        match self.redo.pop() {
-            Some(r) => {
-                let back = self.swap_rec(r);
-                self.undo.push(back);
-                true
-            }
-            None => false,
-        }
+        let Some(r) = self.redo.pop() else { return false };
+        let back = self.swap_rec(r);
+        self.undo.push(back);
+        true
     }
 
     // ---- typing and deleting ----
@@ -206,7 +192,6 @@ impl WordDoc {
         self.typing_run = Some(cur.p);
     }
 
-    /// Insert one special character (line break, page break, print code ...) at the cursor.
     pub(crate) fn insert_char_special(&mut self, c: char) {
         let st = self.cur_style();
         self.insert_text_chars(&[Ch { c, st }]);
@@ -217,8 +202,7 @@ impl WordDoc {
     pub(crate) fn insert_text_chars(&mut self, chars: &[Ch]) {
         let mut p = Para::new(ParaFmt::default());
         p.text = chars.iter().copied().filter(|c| c.c != NOTE_MARK).collect();
-        let replace = self.typing_replaces;
-        self.insert_fragment(vec![p], replace);
+        self.insert_fragment(vec![p], self.typing_replaces);
     }
 
     /// Insert a fragment at the cursor as one undoable step. With `replace_sel`
@@ -238,8 +222,7 @@ impl WordDoc {
             }
         }
         self.anchor = None;
-        let end = model::insert(&mut self.paras, self.cur, frag);
-        self.cur = end;
+        self.cur = model::insert(&mut self.paras, self.cur, frag);
         self.commit();
         self.want_x = None;
         self.ins_style = None;
@@ -314,10 +297,7 @@ impl WordDoc {
 
     /// Change the style of every selected character. Returns false without a selection.
     pub(crate) fn apply_char(&mut self, f: impl Fn(u8) -> u8) -> bool {
-        let (a, b) = match self.sel() {
-            Some(s) => s,
-            None => return false,
-        };
+        let Some((a, b)) = self.sel() else { return false };
         self.begin(a.p, b.p + 1);
         for p in a.p..=b.p.min(self.paras.len() - 1) {
             let len = self.paras[p].len();
@@ -354,12 +334,6 @@ impl WordDoc {
         } else {
             let s = self.cur_style();
             self.ins_style = Some(s ^ bit);
-        }
-    }
-
-    pub(crate) fn set_plain(&mut self) {
-        if !self.apply_char(|_| 0) {
-            self.ins_style = Some(0);
         }
     }
 
@@ -412,11 +386,7 @@ impl WordDoc {
         let frag = match &self.rich_clip {
             // our own copy: keep the character styles and paragraph formats
             Some((text, frag)) if *text == *ctx.clipboard => frag.clone(),
-            _ => {
-                let st = self.cur_style();
-                let fmt = self.paras[self.cur.p.min(self.paras.len() - 1)].fmt.clone();
-                paras_from_text(ctx.clipboard, st, &fmt)
-            }
+            _ => paras_from_text(ctx.clipboard, self.cur_style(), self.fmt_here()),
         };
         self.insert_fragment(frag, true);
     }
@@ -436,10 +406,7 @@ impl WordDoc {
     }
 
     pub(crate) fn finish_pending(&mut self, ui: &mut Ui) {
-        let pend = match self.pending.take() {
-            Some(p) => p,
-            None => return,
-        };
+        let Some(pend) = self.pending.take() else { return };
         match pend.kind {
             PendKind::Move => {
                 if !self.move_text(pend.a, pend.b, self.cur) {
@@ -474,14 +441,12 @@ impl WordDoc {
         self.begin(lo, hi + 1);
         model::delete(&mut self.paras, a, b);
         let dest = adjust_after_delete(dest, a, b);
-        let end = model::insert(&mut self.paras, dest, frag);
-        self.cur = end;
+        self.cur = model::insert(&mut self.paras, dest, frag);
         self.commit();
         self.anchor = Some(dest);
         true
     }
 
-    /// Copy the text `a..b` to `dest`.
     pub(crate) fn copy_text(&mut self, a: Pos, b: Pos, dest: Pos) {
         let frag = model::slice(&self.paras, a, b);
         if frag.is_empty() {
@@ -491,8 +456,7 @@ impl WordDoc {
         self.anchor = None;
         self.cur = dest;
         self.begin(dest.p, dest.p + 1);
-        let end = model::insert(&mut self.paras, dest, frag);
-        self.cur = end;
+        self.cur = model::insert(&mut self.paras, dest, frag);
         self.commit();
         self.anchor = Some(dest);
     }
@@ -542,14 +506,10 @@ impl WordDoc {
     /// Find the next match after the cursor and select it.
     pub(crate) fn search_next(&mut self, spec: &SearchSpec) -> bool {
         let from = self.sel().map(|s| s.1).unwrap_or(self.cur);
-        match self.find_wrap(from, spec) {
-            Some((a, b)) => {
-                self.ext = false;
-                self.select_range(a, b);
-                true
-            }
-            None => false,
-        }
+        let Some((a, b)) = self.find_wrap(from, spec) else { return false };
+        self.ext = false;
+        self.select_range(a, b);
+        true
     }
 
     /// Replace the text `a..b` (inside one paragraph) with `with`; returns the end of the new text.

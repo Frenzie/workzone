@@ -253,7 +253,6 @@ pub fn layout_para(text: &[Ch], notes: &[String], fmt: &ParaFmt, cfg: &Cfg) -> L
             let mut w = widths[i];
             let mut leader = ' ';
             if c == TAB {
-                // find the stop this tab runs to
                 let mut stop: Option<(i64, TabAlign, char)> = stops.iter().copied().find(|st| st.0 > x);
                 if first_line && x < left {
                     // the left indent acts as a stop on a hanging first line

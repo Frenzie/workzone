@@ -92,9 +92,7 @@ fn unesc_plain(s: &str) -> String {
 }
 
 pub fn save_native(doc: &WordDoc) -> String {
-    let mut s = String::new();
-    s.push_str(MAGIC);
-    s.push_str(" 1\n");
+    let mut s = format!("{} 1\n", MAGIC);
     s.push_str(&format!("page {}\n", doc.setup.to_line().replace(['\n', '\r'], " ")));
     s.push_str(&format!(
         "options ruler={} all={} notes={} wrapscreen={} replace={} deftab={}\n",
@@ -160,10 +158,7 @@ fn num(v: &str, default: f64, lo: f64, hi: f64) -> f64 {
 fn parse_para_fmt(rest: &str) -> ParaFmt {
     let mut f = ParaFmt::default();
     for kv in rest.split_whitespace() {
-        let (k, v) = match kv.split_once('=') {
-            Some(x) => x,
-            None => continue,
-        };
+        let Some((k, v)) = kv.split_once('=') else { continue };
         match k {
             "align" => f.align = Align::from_code(v.chars().next().unwrap_or('L')),
             "left" => f.left = num(v, 0.0, 0.0, 50.0),
@@ -186,15 +181,9 @@ pub fn load_native(doc: &mut WordDoc, src: &str) {
     let mut cur = Para::new(ParaFmt::default());
     let mut runs: Vec<(usize, u8)> = Vec::new();
     let mut cursor = Pos::new(0, 0);
-    for (ln, line) in src.split('\n').enumerate() {
+    for line in src.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
-        if ln == 0 && line.starts_with(MAGIC) {
-            continue;
-        }
-        let (tag, rest) = match line.split_once(' ') {
-            Some(x) => x,
-            None => (line, ""),
-        };
+        let (tag, rest) = line.split_once(' ').unwrap_or((line, ""));
         match tag {
             "page" => doc.setup = PageSetup::from_line(rest),
             "options" => {
@@ -254,8 +243,7 @@ pub fn load_native(doc: &mut WordDoc, src: &str) {
                 }
             }
             "T" => {
-                let chars = unesc_text(rest);
-                let mut text: Vec<Ch> = chars.into_iter().map(|c| Ch { c, st: 0 }).collect();
+                let mut text: Vec<Ch> = unesc_text(rest).into_iter().map(|c| Ch { c, st: 0 }).collect();
                 let mut i = 0;
                 for &(n, st) in &runs {
                     for ch in text.iter_mut().skip(i).take(n) {

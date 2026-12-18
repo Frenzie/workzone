@@ -48,8 +48,7 @@ fn render_line(text: &[Ch], lay: &Layout, line: &Line) -> String {
                             }
                         }
                     }
-                    LINE_BREAK | PAGE_BREAK => {}
-                    NBSP | ' ' => {}
+                    LINE_BREAK | PAGE_BREAK | NBSP | ' ' => {}
                     c => put(&mut buf, x0, c),
                 }
             }
@@ -73,7 +72,7 @@ impl WordDoc {
     /// each page break, footnotes collected at the end.
     pub(crate) fn page_lines(&self) -> Vec<String> {
         let cfg = Cfg { width: self.setup.text_cols(), default_tab: self.default_tab, show_notes: false };
-        let per = self.setup.text_rows().max(1);
+        let per = self.setup.text_rows();
         let (date, time) = crate::dialogs::now_strings();
         let mut out: Vec<String> = Vec::new();
         let mut used = 0usize;

@@ -47,20 +47,14 @@ fn parse_lines(s: &str) -> Option<f64> {
 }
 
 fn show_num(v: f64) -> String {
-    let s = format!("{:.2}", v);
-    let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s.is_empty() {
-        "0".to_string()
-    } else {
-        s.to_string()
-    }
+    format!("{:.2}", v).trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// Local date and time as short strings (`6/14/89`, `3:05 PM`).
 pub(crate) fn now_strings() -> (String, String) {
     if let Ok(out) = std::process::Command::new("date").arg("+%-m/%-d/%y%n%-I:%M %p").output() {
         if out.status.success() {
-            let s = String::from_utf8_lossy(&out.stdout).to_string();
+            let s = String::from_utf8_lossy(&out.stdout);
             let mut it = s.lines();
             if let (Some(d), Some(t)) = (it.next(), it.next()) {
                 if d.contains('/') && t.contains(':') {
@@ -72,8 +66,15 @@ pub(crate) fn now_strings() -> (String, String) {
     common::print::today_strings()
 }
 
-fn tab_label(settings: &Settings, t: &TabStop) -> String {
-    format!("{:<8}{} {}", settings.show_len(t.pos), t.align.code(), t.leader)
+pub(crate) fn list_to_text(list: usize, text: usize) -> impl FnMut(&mut Dialog, &DlgEvent) -> Option<DlgAction> {
+    move |d, ev| {
+        if matches!(ev, DlgEvent::Changed(i) if *i == list) {
+            if let Some(s) = d.selected_item(list) {
+                d.set_text(text, &s);
+            }
+        }
+        None
+    }
 }
 
 impl WordDoc {
@@ -127,8 +128,8 @@ impl WordDoc {
         }
     }
 
-    /// The footnote mark at (or just before) the cursor: (offset, index into notes).
-    fn note_at_cursor(&self) -> Option<(usize, usize)> {
+    /// The footnote mark at (or just before) the cursor: its index into notes.
+    fn note_at_cursor(&self) -> Option<usize> {
         let c = clamp_pos(&self.paras, self.cur);
         let para = &self.paras[c.p];
         let at = if para.text.get(c.o).map(|x| x.c) == Some(NOTE_MARK) {
@@ -138,13 +139,12 @@ impl WordDoc {
         } else {
             return None;
         };
-        Some((at, para.note_count(0, at)))
+        Some(para.note_count(0, at))
     }
 
     pub(crate) fn footnote_dialog(&mut self, ui: &mut Ui) {
-        let existing = self.note_at_cursor();
-        let initial = match existing {
-            Some((_, ni)) => self.paras.get(self.cur.p).and_then(|p| p.notes.get(ni)).cloned().unwrap_or_default(),
+        let initial = match self.note_at_cursor() {
+            Some(ni) => self.paras.get(self.cur.p).and_then(|p| p.notes.get(ni)).cloned().unwrap_or_default(),
             None => String::new(),
         };
         if let Some(text) = tui::prompt(ui, "Footnote", "Footnote ~text:", &initial, 44) {
@@ -156,7 +156,7 @@ impl WordDoc {
     pub(crate) fn set_footnote(&mut self, text: &str) {
         let text: String = text.chars().filter(|&c| (c as u32) >= 32).collect();
         match self.note_at_cursor() {
-            Some((_, ni)) => {
+            Some(ni) => {
                 let p = self.cur.p.min(self.paras.len() - 1);
                 self.begin(p, p + 1);
                 if let Some(n) = self.paras[p].notes.get_mut(ni) {
@@ -182,16 +182,7 @@ impl WordDoc {
         let t = d.text(2, 1, "~Name:", 30, "");
         let l = d.list(2, 3, 40, 8, "~Bookmarks:", names, 0);
         d.button_row(&[("  OK  ", OK), ("~Delete", 10), ("Cancel", CANCEL)]);
-        let res = d.run_with(ui, &mut |d, ev| {
-            if let DlgEvent::Changed(i) = ev {
-                if *i == l {
-                    if let Some(s) = d.selected_item(l) {
-                        d.set_text(t, &s);
-                    }
-                }
-            }
-            None
-        });
+        let res = d.run_with(ui, &mut list_to_text(l, t));
         let mut name = d.text_value(t);
         if name.is_empty() && d.focus == l {
             name = d.selected_item(l).unwrap_or_default();
@@ -237,17 +228,7 @@ impl WordDoc {
         let t = d.text(2, 1, "~Go to:", 30, "");
         let l = d.list(2, 3, 40, 8, "~Names:", names, 0);
         d.ok_cancel();
-        let res = d.run_with(ui, &mut |d, ev| {
-            if let DlgEvent::Changed(i) = ev {
-                if *i == l {
-                    if let Some(s) = d.selected_item(l) {
-                        d.set_text(t, &s);
-                    }
-                }
-            }
-            None
-        });
-        if res.is_none() {
+        if d.run_with(ui, &mut list_to_text(l, t)).is_none() {
             return;
         }
         let mut target = d.text_value(t);
@@ -468,7 +449,7 @@ impl WordDoc {
             d.text(2, 6, "Space ~before paragraph:", 8, &init[4]),
             d.text(2, 7, "Space ~after paragraph: ", 8, &init[5]),
         ];
-        let al = d.radio(42, 1, "Alignment:", &["Le~ft", "~Center", "Ri~ght", "~Justified"], f.align.index());
+        let al = d.radio(42, 1, "Alignment:", &["Le~ft", "~Center", "Ri~ght", "~Justified"], f.align as usize);
         let kt = d.check(2, 9, "~Don't break this paragraph", f.keep_together);
         let kn = d.check(2, 10, "~Keep this paragraph with next", f.keep_next);
         d.ok_cancel();
@@ -498,7 +479,7 @@ impl WordDoc {
             // only the settings that were changed are applied, so a selection of
             // differently formatted paragraphs keeps its other formats
             let changed: Vec<bool> = (0..6).map(|k| txt[k] != init[k]).collect();
-            let align = if d.selected(al) != f.align.index() { Some(Align::from_index(d.selected(al))) } else { None };
+            let align = if d.selected(al) != f.align as usize { Some(Align::from_index(d.selected(al))) } else { None };
             let keep_t = if d.checked(kt) != f.keep_together { Some(d.checked(kt)) } else { None };
             let keep_n = if d.checked(kn) != f.keep_next { Some(d.checked(kn)) } else { None };
             if changed.iter().any(|&c| c) || align.is_some() || keep_t.is_some() || keep_n.is_some() {
@@ -542,7 +523,7 @@ impl WordDoc {
         let original = fmt.tabs.clone();
         let mut default_tab = self.default_tab;
         loop {
-            let labels = |f: &ParaFmt| -> Vec<String> { f.tabs.iter().map(|t| tab_label(settings, t)).collect() };
+            let labels = |f: &ParaFmt| -> Vec<String> { f.tabs.iter().map(|t| format!("{:<8}{} {}", settings.show_len(t.pos), t.align.code(), t.leader)).collect() };
             let mut d = Dialog::new("Tabs", 64, 16);
             let pos = d.text(2, 1, "~Position:", 10, "");
             let al = d.radio(2, 3, "Alignment:", &["~Left", "~Center", "~Right", "~Decimal"], 0);
@@ -554,7 +535,7 @@ impl WordDoc {
                 DlgEvent::Changed(i) if *i == list => {
                     if let Some(t) = fmt.tabs.get(d.selected(list)) {
                         d.set_text(pos, &settings.show_len(t.pos));
-                        d.set_selected(al, t.align.index());
+                        d.set_selected(al, t.align as usize);
                         d.set_selected(ld, LEADERS.iter().position(|&c| c == t.leader).unwrap_or(0));
                     }
                     None
@@ -563,7 +544,7 @@ impl WordDoc {
                     match settings.parse_len(&d.text_value(pos)) {
                         Some(p) if p <= 22.0 => {
                             fmt.set_tab(TabStop { pos: p, align: TabAlign::from_index(d.selected(al)), leader: LEADERS[d.selected(ld).min(4)] });
-                            d.set_items(list, fmt.tabs.iter().map(|t| tab_label(settings, t)).collect());
+                            d.set_items(list, labels(&fmt));
                             if let Some(k) = fmt.tabs.iter().position(|t| (t.pos - p).abs() < 0.05) {
                                 d.set_selected(list, k);
                             }
@@ -578,7 +559,7 @@ impl WordDoc {
                 DlgEvent::Button(11) => {
                     let target = settings.parse_len(&d.text_value(pos)).or_else(|| fmt.tabs.get(d.selected(list)).map(|t| t.pos));
                     let done = target.map(|p| fmt.clear_tab(p)).unwrap_or(false);
-                    d.set_items(list, fmt.tabs.iter().map(|t| tab_label(settings, t)).collect());
+                    d.set_items(list, labels(&fmt));
                     d.set_text(pos, "");
                     d.set_label(msg, if done { "Tab stop deleted." } else { "No tab stop at that position." });
                     Some(DlgAction::Continue)
@@ -605,8 +586,7 @@ impl WordDoc {
             }
         }
         if fmt.tabs != original {
-            let tabs = fmt.tabs.clone();
-            self.apply_para(move |pf| pf.tabs = tabs.clone());
+            self.apply_para(|pf| pf.tabs = fmt.tabs.clone());
         }
         if (default_tab - self.default_tab).abs() > 1e-9 {
             self.default_tab = default_tab;
@@ -617,14 +597,14 @@ impl WordDoc {
 
     pub(crate) fn borders_dialog(&mut self, ui: &mut Ui) {
         let cur = self.paras[self.para_range().0].fmt.borders;
+        let was_outline = cur & B_OUTLINE == B_OUTLINE;
         let mut d = Dialog::new("Borders", 34, 12);
-        let o = d.check(3, 1, "~Outline", cur & B_OUTLINE == B_OUTLINE);
+        let o = d.check(3, 1, "~Outline", was_outline);
         let ids = [d.check(3, 3, "~Top", cur & B_TOP != 0), d.check(3, 4, "~Bottom", cur & B_BOTTOM != 0), d.check(3, 5, "~Left", cur & B_LEFT != 0), d.check(3, 6, "~Right", cur & B_RIGHT != 0)];
         d.ok_cancel();
         if d.run(ui).is_none() {
             return;
         }
-        let was_outline = cur & B_OUTLINE == B_OUTLINE;
         let mut n = 0u8;
         for (k, bit) in [B_TOP, B_BOTTOM, B_LEFT, B_RIGHT].iter().enumerate() {
             if d.checked(ids[k]) {

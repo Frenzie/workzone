@@ -71,7 +71,7 @@ impl WordDoc {
         for r in 0..tr.h {
             let g = self.top + r as usize;
             let y = tr.y + r;
-            if g > 0 && self.is_page_start(g) && g <= total {
+            if g > 0 && self.page_starts.binary_search(&g).is_ok() && g <= total {
                 ui.screen.put(tr.x - 2, y, '»', t.text);
             }
             if g == total {
@@ -81,16 +81,10 @@ impl WordDoc {
                 ui.screen.set_clip(inner_clip);
                 continue;
             }
-            let (p, li) = match self.row_info(g) {
-                Some(v) => v,
-                None => continue,
-            };
+            let Some((p, li)) = self.row_info(g) else { continue };
             let para = &self.paras[p];
             let lay = self.lay(p);
-            let line = match lay.lines.get(li) {
-                Some(l) => l,
-                None => continue,
-            };
+            let Some(line) = lay.lines.get(li) else { continue };
             ui.screen.set_clip(text_clip);
             let sx = |col: i64| -> i32 { tr.x + col as i32 - left };
             match line.kind {
@@ -156,13 +150,8 @@ impl WordDoc {
                             c => {
                                 let shown = match c {
                                     ' ' if self.show_all => '·',
-                                    NBSP => {
-                                        if self.show_all {
-                                            '°'
-                                        } else {
-                                            ' '
-                                        }
-                                    }
+                                    NBSP if self.show_all => '°',
+                                    NBSP => ' ',
                                     c => c,
                                 };
                                 ui.screen.put(sx(x0), y, shown, st);
@@ -195,7 +184,6 @@ impl WordDoc {
             ui.screen.set_clip(inner_clip);
         }
         ui.screen.set_clip(old_clip);
-        // scroll bars on the frame
         let max_top = self.max_top();
         // with the ruler on, its row holds the split handle and the bar starts below it
         let rh = if geo.ruler_y.is_some() { 1 } else { 0 };
@@ -209,11 +197,8 @@ impl WordDoc {
             let (row, x) = self.row_of(self.cur);
             let cy = tr.y as i64 + row as i64 - self.top as i64;
             let cx = tr.x as i64 + x - self.left as i64;
-            if cy >= tr.y as i64 && cy < tr.bottom() as i64 && cx >= tr.x as i64 && cx < tr.right() as i64 {
-                ui.screen.cursor = Some((cx as i32, cy as i32));
-            } else {
-                ui.screen.cursor = None;
-            }
+            let shown = cy >= tr.y as i64 && cy < tr.bottom() as i64 && cx >= tr.x as i64 && cx < tr.right() as i64;
+            ui.screen.cursor = if shown { Some((cx as i32, cy as i32)) } else { None };
         }
     }
 
@@ -224,7 +209,7 @@ impl WordDoc {
     fn draw_ruler(&self, ui: &mut Ui, x: i32, y: i32, w: i32) {
         let st = ui.theme.ruler;
         let width = self.wrap_width() as i64;
-        let fmt = &self.paras[self.cur.p.min(self.paras.len() - 1)].fmt;
+        let fmt = self.fmt_here();
         let li = cols(fmt.left).clamp(0, width);
         let ri = (width - cols(fmt.right).max(0)).clamp(li, width);
         let fi = (li + cols(fmt.first)).clamp(0, width);
@@ -309,8 +294,7 @@ impl WordDoc {
                         self.top = (self.top + 1).min(self.max_top());
                     } else if h > 3 {
                         let frac = (m.y - geo.inner.y - rh - 1) as usize;
-                        self.top = (self.max_top() * frac) / (h as usize - 3).max(1);
-                        self.top = self.top.min(self.max_top());
+                        self.top = ((self.max_top() * frac) / (h as usize - 3).max(1)).min(self.max_top());
                     }
                     self.follow = false;
                 } else if m.y == area.bottom() - 1 && m.x >= geo.inner.x && m.x < geo.inner.right() {
@@ -333,8 +317,7 @@ impl WordDoc {
                         self.ext = false;
                         self.select_range(a, b);
                     } else {
-                        let keep = self.ext;
-                        self.move_to(pos, keep);
+                        self.move_to(pos, self.ext);
                         self.dragging = true;
                     }
                     self.follow = false;

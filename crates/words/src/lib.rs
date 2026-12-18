@@ -35,7 +35,6 @@ pub mod cmd {
     pub const INSERT_CHART: u32 = B + 8;
     pub const FOOTNOTE: u32 = B + 9;
     pub const BOOKMARK: u32 = B + 10;
-    pub const REDO: u32 = B + 11;
     // Print
     pub const PRINT: u32 = B + 20;
     pub const PAGE_SETUP: u32 = B + 21;
@@ -51,7 +50,6 @@ pub mod cmd {
     pub const GOTO: u32 = B + 42;
     pub const SEARCH: u32 = B + 43;
     pub const REPLACE: u32 = B + 44;
-    pub const SEARCH_AGAIN: u32 = B + 45;
     // Format
     pub const PLAIN: u32 = B + 60;
     pub const BOLD: u32 = B + 61;
@@ -68,7 +66,6 @@ pub mod cmd {
     pub const INDENTS: u32 = B + 72;
     pub const TABS: u32 = B + 73;
     pub const BORDERS: u32 = B + 74;
-    pub const ONE_HALF: u32 = B + 75;
     // Options
     pub const SHOW_RULER: u32 = B + 80;
     pub const SHOW_ALL: u32 = B + 81;
@@ -160,7 +157,6 @@ pub struct WordDoc {
 }
 
 impl WordDoc {
-    /// An empty document.
     pub fn new(title: String) -> WordDoc {
         WordDoc {
             paras: vec![Para::new(ParaFmt::default())],
@@ -212,23 +208,12 @@ impl WordDoc {
         let mut doc = WordDoc::new(title);
         if bytes.starts_with(file::MAGIC.as_bytes()) {
             file::load_native(&mut doc, &String::from_utf8_lossy(&bytes));
-        } else if bytes.len() >= 2 && bytes[0] == 0x01 && bytes[1] == 0xFE {
-            let imp = wps::import(&bytes)?;
-            doc.paras = imp.paras;
-            doc.setup = imp.setup;
+        } else if bytes.starts_with(&[0x01, 0xFE]) {
+            (doc.paras, doc.setup) = wps::import(&bytes)?;
         } else {
             doc.paras = file::load_text(&bytes);
         }
-        if doc.paras.is_empty() {
-            doc.paras.push(Para::new(ParaFmt::default()));
-        }
-        for p in &mut doc.paras {
-            p.fix_notes();
-        }
         doc.path = Some(path.to_path_buf());
-        doc.cur = clamp_pos(&doc.paras, doc.cur);
-        doc.dirty = false;
-        doc.stale = true;
         doc.update();
         Ok(doc)
     }
@@ -337,7 +322,7 @@ impl WordDoc {
         // a command that changes the text gives up a move or copy that is still waiting
         let harmless = matches!(
             c,
-            SELECT_TEXT | SELECT_ALL | GOTO | SEARCH | SEARCH_AGAIN | BOOKMARK | PRINT | PREVIEW | PAGE_SETUP | HEADERS | SHOW_RULER | SHOW_ALL | SHOW_FOOTNOTES | WRAP_SCREEN | TYPING_REPLACES | PAGINATE
+            SELECT_TEXT | SELECT_ALL | GOTO | SEARCH | BOOKMARK | PRINT | PREVIEW | PAGE_SETUP | HEADERS | SHOW_RULER | SHOW_ALL | SHOW_FOOTNOTES | WRAP_SCREEN | TYPING_REPLACES | PAGINATE
         );
         if !harmless {
             self.pending = None;
@@ -345,11 +330,6 @@ impl WordDoc {
         match c {
             UNDO => {
                 if !self.undo_once() {
-                    ui.beep();
-                }
-            }
-            REDO => {
-                if !self.redo_once() {
                     ui.beep();
                 }
             }
@@ -385,8 +365,7 @@ impl WordDoc {
             GOTO => self.goto_dialog(ui),
             SEARCH => self.search_dialog(ui),
             REPLACE => self.replace_dialog(ui),
-            SEARCH_AGAIN => self.search_again(ui),
-            PLAIN => self.set_plain(),
+            PLAIN => self.set_style(0),
             BOLD => self.toggle_style(ST_BOLD),
             UNDERLINE => self.toggle_style(ST_UNDER),
             ITALIC => self.toggle_style(ST_ITALIC),
@@ -398,20 +377,15 @@ impl WordDoc {
             JUSTIFIED => self.apply_para(|f| f.align = Align::Justified),
             SINGLE => self.apply_para(|f| f.spacing = 1.0),
             DOUBLE => self.apply_para(|f| f.spacing = 2.0),
-            ONE_HALF => self.apply_para(|f| f.spacing = 1.5),
             INDENTS => self.indents_dialog(ui, ctx),
             TABS => self.tabs_dialog(ui, ctx),
             BORDERS => self.borders_dialog(ui),
             SHOW_RULER => self.show_ruler = !self.show_ruler,
             SHOW_ALL => self.show_all = !self.show_all,
-            SHOW_FOOTNOTES => {
-                self.show_notes = !self.show_notes;
-                self.relayout_all();
-            }
+            SHOW_FOOTNOTES => self.show_notes = !self.show_notes,
             WRAP_SCREEN => {
                 self.wrap_screen = !self.wrap_screen;
                 self.left = 0;
-                self.relayout_all();
             }
             TYPING_REPLACES => self.typing_replaces = !self.typing_replaces,
             SPELLING => self.check_spelling(ui, Path::new(spell::DICT_PATH)),
@@ -425,7 +399,6 @@ impl WordDoc {
     fn handle_key(&mut self, ui: &mut Ui, k: KeyEvent, ctx: &mut Ctx) -> bool {
         let run = self.typing_run.take();
         let sh = k.shift;
-        // a pending move/copy waits for ENTER or ESC
         if self.pending.is_some() {
             match k.key {
                 Key::Enter if !k.ctrl && !k.alt => {
@@ -474,7 +447,7 @@ impl WordDoc {
                     'b' => self.toggle_style(ST_BOLD),
                     'u' => self.toggle_style(ST_UNDER),
                     'i' => self.toggle_style(ST_ITALIC),
-                    ' ' => self.set_plain(),
+                    ' ' => self.set_style(0),
                     'l' => self.apply_para(|f| f.align = Align::Left),
                     'e' => self.apply_para(|f| f.align = Align::Center),
                     'r' => self.apply_para(|f| f.align = Align::Right),
@@ -539,14 +512,8 @@ impl WordDoc {
                     self.overtype = !self.overtype;
                 }
             }
-            Key::Left => {
-                let p = self.prev_pos(self.cur);
-                self.move_to(p, sh);
-            }
-            Key::Right => {
-                let p = self.next_pos(self.cur);
-                self.move_to(p, sh);
-            }
+            Key::Left => self.move_to(self.prev_pos(self.cur), sh),
+            Key::Right => self.move_to(self.next_pos(self.cur), sh),
             Key::Up => self.move_vert(-1, sh),
             Key::Down => self.move_vert(1, sh),
             Key::Home => self.line_edge(true, sh),
@@ -631,8 +598,7 @@ impl Doc for WordDoc {
         }
         used
     }
-    fn on_mouse(&mut self, ui: &mut Ui, m: MouseEvent, area: Rect, ctx: &mut Ctx) {
-        let _ = (ui, ctx);
+    fn on_mouse(&mut self, _ui: &mut Ui, m: MouseEvent, area: Rect, _ctx: &mut Ctx) {
         self.typing_run = None;
         self.handle_mouse(m, area);
         self.update();

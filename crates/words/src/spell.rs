@@ -4,7 +4,7 @@ use crate::model::*;
 use crate::WordDoc;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use tui::{alert, Dialog, DlgEvent, Ui, CANCEL};
+use tui::{alert, Dialog, Ui, CANCEL};
 
 pub const DICT_PATH: &str = "/usr/share/dict/words";
 
@@ -70,13 +70,11 @@ impl Dict {
                 out.push(s);
             }
         };
-        for i in 0..w.len() {
+        for i in 1..w.len() {
             // transposition
-            if i + 1 < w.len() {
-                let mut c = w.clone();
-                c.swap(i, i + 1);
-                consider(c);
-            }
+            let mut c = w.clone();
+            c.swap(i - 1, i);
+            consider(c);
         }
         for i in 0..w.len() {
             // replacement
@@ -142,25 +140,19 @@ pub(crate) fn next_word(t: &[Ch], from: usize) -> Option<(usize, usize, String)>
 
 impl WordDoc {
     pub(crate) fn check_spelling(&mut self, ui: &mut Ui, dict_path: &Path) {
-        let mut dict = match Dict::load(dict_path) {
-            Some(d) => d,
-            None => {
-                alert(ui, "No spelling dictionary is installed.");
-                return;
-            }
+        let Some(mut dict) = Dict::load(dict_path) else {
+            alert(ui, "No spelling dictionary is installed.");
+            return;
         };
         let mut ignore: HashSet<String> = HashSet::new();
         let mut p = 0usize;
         let mut o = 0usize;
         let mut cancelled = false;
         while p < self.paras.len() {
-            let (a, b, word) = match next_word(&self.paras[p].text, o) {
-                Some(x) => x,
-                None => {
-                    p += 1;
-                    o = 0;
-                    continue;
-                }
+            let Some((a, b, word)) = next_word(&self.paras[p].text, o) else {
+                p += 1;
+                o = 0;
+                continue;
             };
             o = b;
             if dict.knows(&word) || ignore.contains(&word.to_lowercase()) {
@@ -175,17 +167,7 @@ impl WordDoc {
             let t = d.text(2, 3, "Replace ~with:", 34, &word);
             let l = d.list(2, 5, 40, 7, "Su~ggestions:", dict.suggest(&word), 0);
             d.button_row(&[("~Replace", 10), ("~Skip", 11), ("~Add", 12), ("Cancel", CANCEL)]);
-            let res = d.run_with(ui, &mut |d, ev| {
-                if let DlgEvent::Changed(i) = ev {
-                    if *i == l {
-                        if let Some(s) = d.selected_item(l) {
-                            d.set_text(t, &s);
-                        }
-                    }
-                }
-                None
-            });
-            match res {
+            match d.run_with(ui, &mut crate::dialogs::list_to_text(l, t)) {
                 Some(10) => {
                     let mut new = d.text_value(t);
                     if d.focus == l {

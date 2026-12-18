@@ -39,11 +39,6 @@ pub fn cp437(b: u8) -> char {
     }
 }
 
-pub struct Imported {
-    pub paras: Vec<Para>,
-    pub setup: PageSetup,
-}
-
 fn u16_at(b: &[u8], o: usize) -> Option<u16> {
     Some(u16::from_le_bytes([*b.get(o)?, *b.get(o + 1)?]))
 }
@@ -140,10 +135,7 @@ fn para_fmt(prop: &[u8]) -> ParaFmt {
                     Some(&s) => s as usize,
                     None => break,
                 };
-                let data = match prop.get(i + 2..i + 2 + size) {
-                    Some(d) => d,
-                    None => break,
-                };
+                let Some(data) = prop.get(i + 2..i + 2 + size) else { break };
                 if size >= 2 {
                     let n = data[1] as usize;
                     if 2 + 3 * n <= size {
@@ -210,7 +202,7 @@ fn header_def(bytes: &[u8]) -> String {
     out
 }
 
-pub fn import(b: &[u8]) -> Result<Imported, String> {
+pub fn import(b: &[u8]) -> Result<(Vec<Para>, PageSetup), String> {
     if b.len() < 0x100 || b[0] != 0x01 || b[1] != 0xFE {
         return Err("Not a word processor file.".to_string());
     }
@@ -239,7 +231,6 @@ pub fn import(b: &[u8]) -> Result<Imported, String> {
         let end = body0.clamp(f, len);
         setup.footer = header_def(&b[f..end]);
     }
-    // page size and margins in twips
     let dims: Vec<f64> = (0..6).map(|k| u16_at(b, 0x64 + 2 * k).unwrap_or(0) as f64 / 1440.0).collect();
     let (top, bottom, left, right, length, width) = (dims[0], dims[1], dims[2], dims[3], dims[4], dims[5]);
     if (1.0..=22.0).contains(&length) && (1.0..=22.0).contains(&width) && length - top - bottom >= 1.0 && width - left - right >= 1.0 {
@@ -286,5 +277,5 @@ pub fn import(b: &[u8]) -> Result<Imported, String> {
         cur.fmt = para_fmt(prop_for(&para_runs, start));
         paras.push(cur);
     }
-    Ok(Imported { paras, setup })
+    Ok((paras, setup))
 }
