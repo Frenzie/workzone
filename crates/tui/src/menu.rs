@@ -175,17 +175,12 @@ pub fn run_menu(ui: &mut Ui, menus: &[Menu], start: usize, open: bool) -> Option
             ui.screen.print_pad(0, h - 1, &hint, w, t.message);
         }
         match ui.read_event(Duration::from_millis(250)) {
-            Event::Tick => {
-                if ui.is_headless() {
-                    continue;
-                }
-            }
+            Event::Tick => {}
             Event::Resize => {
                 result = None;
                 break;
             }
             Event::Key(k) => {
-                // Alt+letter jumps to another menu at any time.
                 if k.alt {
                     if let Key::Char(c) = k.key {
                         let c = c.to_ascii_lowercase();

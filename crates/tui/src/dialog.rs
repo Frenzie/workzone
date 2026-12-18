@@ -155,10 +155,6 @@ impl Dialog {
         }
     }
 
-    fn focusable(&self, i: usize) -> bool {
-        !matches!(self.ctls[i].kind, Kind::Label { .. })
-    }
-
     fn move_focus(&mut self, dir: i32) {
         let n = self.ctls.len() as i32;
         if n == 0 {
@@ -167,7 +163,7 @@ impl Dialog {
         let mut i = if self.focus == usize::MAX { if dir > 0 { -1 } else { 0 } } else { self.focus as i32 };
         for _ in 0..n {
             i = (i + dir + n) % n;
-            if self.focusable(i as usize) {
+            if !matches!(self.ctls[i as usize].kind, Kind::Label { .. }) {
                 self.set_focus(i as usize);
                 return;
             }
@@ -259,7 +255,6 @@ impl Dialog {
                         ui.screen.print_pad(x + 1, ry, &format!(" {}", s), *w - 2, st);
                     }
                     if items.len() > rows && rows >= 2 {
-                        // scroll indicator on the right border
                         ui.screen.put(x + *w - 1, by + 1, '↑', t.dialog);
                         ui.screen.put(x + *w - 1, by + bh - 2, '↓', t.dialog);
                         let track = rows.saturating_sub(2);

@@ -118,8 +118,8 @@ fn glyph(ch: char) -> [u8; 16] {
     *f.get(&('?' as u32)).unwrap_or(&[0u8; 16])
 }
 
-/// Save the screen as a PNG, each cell 8x16 pixels times `scale`.
-pub fn save_png(scr: &Screen, path: &str, scale: usize) -> Result<(), String> {
+/// Save the screen as a PNG, each cell 16x32 pixels.
+pub fn save_png(scr: &Screen, path: &str) -> Result<(), String> {
     let cw = 8usize;
     let chh = 16usize;
     let w = scr.w.max(1) as usize * cw;
@@ -158,7 +158,7 @@ pub fn save_png(scr: &Screen, path: &str, scale: usize) -> Result<(), String> {
             }
         }
     }
-    let scale = scale.max(1);
+    let scale = 2;
     let (ow, oh) = (w * scale, h * scale);
     let mut out = vec![0u8; ow * oh * 3];
     for y in 0..oh {

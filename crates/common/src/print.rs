@@ -4,8 +4,7 @@
 //! A printed page is plain text at 10 characters per inch and 6 lines per inch.
 
 use crate::doc::Settings;
-use std::time::{SystemTime, UNIX_EPOCH};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tui::{alert, Dialog, Event, Key, MouseKind, Rect, Ui};
 
 pub const CPI: f64 = 10.0;

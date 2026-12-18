@@ -121,10 +121,6 @@ pub struct SheetDoc {
     grid_rect: Rect,
 }
 
-fn sheet_setup() -> PageSetup {
-    PageSetup { footer: String::new(), ..PageSetup::default() }
-}
-
 impl SheetDoc {
     pub fn new(title: String) -> SheetDoc {
         SheetDoc::with_sheet(Sheet::new(), title)
@@ -150,7 +146,7 @@ impl SheetDoc {
             view_chart: None,
             print_area: None,
             breaks: Vec::new(),
-            setup: sheet_setup(),
+            setup: PageSetup { footer: String::new(), ..PageSetup::default() },
             last_search: String::new(),
             search_by_rows: true,
             grid_rect: Rect::default(),
@@ -165,7 +161,7 @@ impl SheetDoc {
         let title = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let sheet = if bytes.starts_with(b"WORKSHOP-SHEET") {
             Sheet::load_text(&String::from_utf8_lossy(&bytes))?
-        } else if bytes.len() >= 4 && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 2 && bytes[3] == 0 {
+        } else if bytes.starts_with(&[0, 0, 2, 0]) {
             Sheet::load_wks(&bytes)?
         } else {
             Sheet::from_csv(&String::from_utf8_lossy(&bytes))
@@ -245,6 +241,13 @@ impl SheetDoc {
             self.anchor = None;
         }
         self.cur = (r, c);
+        self.scroll_into_view();
+    }
+
+    fn select(&mut self, r: Range) {
+        self.ext = false;
+        self.anchor = if r.rows() > 1 || r.cols() > 1 { Some((r.r1, r.c1)) } else { None };
+        self.cur = (r.r2, r.c2);
         self.scroll_into_view();
     }
 
@@ -502,7 +505,6 @@ impl SheetDoc {
             Pend::Copy => self.sheet.copy_range(src, r, c),
             Pend::Values => self.sheet.copy_values(src, r, c),
             Pend::Add | Pend::Subtract => {
-                // combine the source values into the destination cells
                 let mut vals = Vec::new();
                 for rr in src.r1..=src.r2 {
                     for cc in src.c1..=src.c2 {
@@ -526,7 +528,7 @@ impl SheetDoc {
 
     // ---- drawing ----
 
-    fn draw_grid(&mut self, ui: &mut Ui, inner: Rect, frame: Rect, active: bool) {
+    fn draw_grid(&mut self, ui: &mut Ui, inner: Rect, frame: Rect) {
         let t = ui.theme.clone();
         self.grid_rect = inner;
         self.vis_rows = (inner.h - 1).max(1) as usize;
@@ -537,7 +539,6 @@ impl SheetDoc {
         let sel = self.selection();
         let has_sel = self.anchor.is_some();
         let cx0 = inner.x + ROW_HDR;
-        // header row
         ui.screen.fill(Rect::new(inner.x, inner.y, inner.w, 1), ' ', t.header);
         for &(c, x, w) in &cols {
             let name = col_name(c);
@@ -545,7 +546,7 @@ impl SheetDoc {
             ui.screen.print(cx0 + x + off, inner.y, &name, t.header);
         }
         let sel_style = t.menu;
-        let old_clip = ui.screen.set_clip(Rect::new(inner.x, inner.y, inner.w, inner.h));
+        let old_clip = ui.screen.set_clip(inner);
         for (ri, &r) in rows.iter().enumerate() {
             let y = inner.y + 1 + ri as i32;
             ui.screen.print_pad(inner.x, y, &format!("{}", r + 1), ROW_HDR, t.header);
@@ -562,8 +563,7 @@ impl SheetDoc {
             for (ci, &(c, x, w)) in cols.iter().enumerate() {
                 let is_cur = (r, c) == self.cur;
                 let base = if is_cur { t.cell_cursor } else if has_sel && sel.contains(r, c) { sel_style } else { t.text };
-                if is_cur && self.edit.is_some() {
-                    let e = self.edit.as_ref().unwrap();
+                if let (true, Some(e)) = (is_cur, &self.edit) {
                     let n = e.buf.len();
                     let start = n.saturating_sub(w.max(1) as usize);
                     let s: String = e.buf[start..].iter().collect();
@@ -618,29 +618,14 @@ impl SheetDoc {
             }
         }
         ui.screen.set_clip(old_clip);
-        // scroll bars
         draw_vscroll(ui, frame.right() - 1, frame.y + 2, frame.h - 3, self.top, MAX_ROWS.min(self.sheet.used_range().map(|u| u.r2 + 50).unwrap_or(100)));
         draw_hscroll(ui, frame.x + 2, frame.bottom() - 1, frame.w - 3, self.left, MAX_COLS.min(self.sheet.used_range().map(|u| u.c2 + 20).unwrap_or(26)));
         // the two split-bar handles of the original
         ui.screen.put(frame.x + 1, frame.bottom() - 1, '║', t.scrollbar);
         ui.screen.put(frame.right() - 1, frame.y + 1, '═', t.scrollbar);
-        let _ = active;
     }
 
     // ---- commands with dialogs ----
-
-    fn decimals_dialog(&self, ui: &mut Ui) -> Option<u8> {
-        let mut d = Dialog::new("", 33, 7);
-        let n = d.text(2, 1, "Number of ~decimals:", 5, "2");
-        d.ok_cancel();
-        loop {
-            d.run(ui)?;
-            match d.text_value(n).parse::<u8>() {
-                Ok(v) if v <= 7 => return Some(v),
-                _ => alert(ui, "Number of decimals not valid: use 0 to 7."),
-            }
-        }
-    }
 
     fn time_date_dialog(&self, ui: &mut Ui) -> Option<Format> {
         let mut d = Dialog::new("", 50, 13);
@@ -652,42 +637,17 @@ impl SheetDoc {
         let long = d.selected(date) == 1;
         let h24 = d.selected(time) == 0;
         let f = match d.selected(show) {
-            0 => {
-                if long {
-                    DateFmt::MDYLong
-                } else {
-                    DateFmt::MDYShort
-                }
-            }
-            1 => {
-                if long {
-                    DateFmt::MYLong
-                } else {
-                    DateFmt::MYShort
-                }
-            }
-            2 => {
-                if long {
-                    DateFmt::MDLong
-                } else {
-                    DateFmt::MDShort
-                }
-            }
+            0 if long => DateFmt::MDYLong,
+            0 => DateFmt::MDYShort,
+            1 if long => DateFmt::MYLong,
+            1 => DateFmt::MYShort,
+            2 if long => DateFmt::MDLong,
+            2 => DateFmt::MDShort,
             3 => DateFmt::MonthOnly,
-            4 => {
-                if h24 {
-                    DateFmt::HMS24
-                } else {
-                    DateFmt::HMS12
-                }
-            }
-            _ => {
-                if h24 {
-                    DateFmt::HM24
-                } else {
-                    DateFmt::HM12
-                }
-            }
+            4 if h24 => DateFmt::HMS24,
+            4 => DateFmt::HMS12,
+            _ if h24 => DateFmt::HM24,
+            _ => DateFmt::HM12,
         };
         Some(Format::DateTime(f))
     }
@@ -726,25 +686,12 @@ impl SheetDoc {
     }
 
     fn width_dialog(&mut self, ui: &mut Ui) {
-        let mut d = Dialog::new("", 24, 7);
-        let w = d.text(2, 1, "~Width:", 5, &self.sheet.col_width(self.cur.1).to_string());
-        d.ok_cancel();
-        loop {
-            if d.run(ui).is_none() {
-                return;
-            }
-            match d.text_value(w).parse::<usize>() {
-                Ok(v) if v <= 79 => {
-                    let sel = self.selection();
-                    for c in sel.c1..=sel.c2 {
-                        self.sheet.set_col_width(c, v);
-                    }
-                    self.dirty = true;
-                    return;
-                }
-                _ => alert(ui, "Column width not valid: use 0 to 79."),
-            }
+        let Some(v) = number_dialog(ui, (24, 7), "~Width:", &self.sheet.col_width(self.cur.1).to_string(), 0..=79, "Column width not valid: use 0 to 79.") else { return };
+        let sel = self.selection();
+        for c in sel.c1..=sel.c2 {
+            self.sheet.set_col_width(c, v);
         }
+        self.dirty = true;
     }
 
     fn row_or_col_dialog(&self, ui: &mut Ui) -> Option<bool> {
@@ -848,18 +795,7 @@ impl SheetDoc {
                 return;
             }
             match self.sheet.resolve_range(&d.text_value(to)) {
-                Some(r) => {
-                    self.ext = false;
-                    if r.rows() > 1 || r.cols() > 1 {
-                        self.anchor = Some((r.r1, r.c1));
-                        self.cur = (r.r2, r.c2);
-                    } else {
-                        self.anchor = None;
-                        self.cur = (r.r1, r.c1);
-                    }
-                    self.scroll_into_view();
-                    return;
-                }
+                Some(r) => return self.select(r),
                 None => alert(ui, "Reference not valid."),
             }
         }
@@ -930,21 +866,19 @@ impl SheetDoc {
     // ---- printing ----
 
     /// The sheet as plain lines, split into strips of columns that fit the page width.
-    fn print_lines(&self, labels: bool) -> Vec<String> {
+    fn print_lines(&self) -> Vec<String> {
         let Some(used) = self.sheet.used_range() else { return Vec::new() };
         let area = self.print_area.unwrap_or(used);
         let cols_per_page = self.setup.text_cols();
-        let lead = if labels { 5 } else { 0 };
-        // column strips
         let mut strips: Vec<(usize, usize)> = Vec::new();
         let mut start = area.c1;
-        let mut w = lead;
+        let mut w = 0;
         for c in area.c1..=area.c2 {
             let cw = self.sheet.col_width(c);
             if w + cw > cols_per_page && c > start {
                 strips.push((start, c - 1));
                 start = c;
-                w = lead;
+                w = 0;
             }
             w += cw;
         }
@@ -954,25 +888,11 @@ impl SheetDoc {
             if si > 0 {
                 out.push("\x0c".to_string());
             }
-            if labels {
-                let mut line = " ".repeat(lead);
-                for c in s..=e {
-                    let cw = self.sheet.col_width(c);
-                    let n = col_name(c);
-                    let pad = cw.saturating_sub(n.len()) / 2;
-                    line.push_str(&format!("{}{:<w$}", " ".repeat(pad), n, w = cw - pad.min(cw)));
-                }
-                out.push(line.trim_end().to_string());
-            }
             for r in area.r1..=area.r2 {
                 if self.breaks.contains(&r) && r > area.r1 {
                     out.push("\x0c".to_string());
                 }
                 let mut line: Vec<char> = Vec::new();
-                if labels {
-                    line.extend(format!("{:<5}", r + 1).chars());
-                }
-                let base = line.len();
                 let mut x = 0usize;
                 for c in s..=e {
                     let cw = self.sheet.col_width(c);
@@ -990,11 +910,11 @@ impl SheetDoc {
                             _ => x + cw.saturating_sub(1 + len),
                         };
                         let limit = if is_text && align == Align::Left { usize::MAX } else { cw };
-                        while line.len() < base + px {
+                        while line.len() < px {
                             line.push(' ');
                         }
                         for (i, ch) in text.chars().take(limit).enumerate() {
-                            let pos = base + px + i;
+                            let pos = px + i;
                             if pos < line.len() {
                                 if line[pos] == ' ' {
                                     line[pos] = ch;
@@ -1038,7 +958,7 @@ impl SheetDoc {
 
     /// Fill the whole screen with the current chart until a key is pressed.
     fn show_chart(&mut self, ui: &mut Ui) {
-        let Some(ci) = self.view_chart.filter(|&i| i < self.charts.len()) else { return };
+        let Some(ci) = self.view_chart else { return };
         loop {
             let t = ui.theme.clone();
             let full = Rect::new(0, 0, ui.screen.w, ui.screen.h);
@@ -1157,10 +1077,7 @@ impl SheetDoc {
             match out {
                 Some(1) => {
                     if let Some(r) = range {
-                        self.ext = false;
-                        self.anchor = if r.rows() > 1 || r.cols() > 1 { Some((r.r1, r.c1)) } else { None };
-                        self.cur = (r.r2, r.c2);
-                        self.scroll_into_view();
+                        self.select(r);
                     }
                     return;
                 }
@@ -1230,21 +1147,9 @@ impl SheetDoc {
 
     fn x_axis_dialog(&mut self, ui: &mut Ui) {
         let Some(ci) = self.view_chart else { return };
-        let mut d = Dialog::new("", 30, 9);
-        let freq = d.text(2, 1, "~Label frequency:", 5, &self.charts[ci].label_freq.to_string());
-        d.ok_cancel();
-        loop {
-            if d.run(ui).is_none() {
-                return;
-            }
-            match d.text_value(freq).parse::<usize>() {
-                Ok(n) if n >= 1 => {
-                    self.charts[ci].label_freq = n;
-                    self.dirty = true;
-                    return;
-                }
-                _ => alert(ui, "Label frequency must be 1 or more."),
-            }
+        if let Some(n) = number_dialog(ui, (30, 9), "~Label frequency:", &self.charts[ci].label_freq.to_string(), 1..=usize::MAX, "Label frequency must be 1 or more.") {
+            self.charts[ci].label_freq = n;
+            self.dirty = true;
         }
     }
 
@@ -1285,9 +1190,8 @@ impl SheetDoc {
         }
     }
 
-    fn chart_menus(&self) -> Vec<Menu> {
-        let ci = self.view_chart.unwrap_or(0);
-        let ch = &self.charts[ci.min(self.charts.len().saturating_sub(1))];
+    fn chart_menus(&self, ci: usize) -> Vec<Menu> {
+        let ch = &self.charts[ci];
         let mut data = Vec::new();
         for (i, n) in ORDINALS.iter().enumerate() {
             data.push(MenuItem::new(&format!("~{} Y-Series", n), DATA_Y1 + i as u32, "Specifies selection as this series."));
@@ -1364,6 +1268,19 @@ impl SheetDoc {
 
 const ORDINALS: [&str; 6] = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
 
+fn number_dialog(ui: &mut Ui, (w, h): (i32, i32), label: &str, initial: &str, valid: std::ops::RangeInclusive<usize>, error: &str) -> Option<usize> {
+    let mut d = Dialog::new("", w, h);
+    let n = d.text(2, 1, label, 5, initial);
+    d.ok_cancel();
+    loop {
+        d.run(ui)?;
+        match d.text_value(n).parse::<usize>() {
+            Ok(v) if valid.contains(&v) => return Some(v),
+            _ => alert(ui, error),
+        }
+    }
+}
+
 fn trim_num(v: f64) -> String {
     let s = format!("{:.10}", v);
     let s = s.trim_end_matches('0').trim_end_matches('.');
@@ -1395,8 +1312,8 @@ impl Doc for SheetDoc {
     }
 
     fn menus(&self) -> Vec<Menu> {
-        if self.view_chart.is_some() && !self.charts.is_empty() {
-            return self.chart_menus();
+        if let Some(ci) = self.view_chart {
+            return self.chart_menus(ci);
         }
         let s = &self.sheet;
         let frozen = self.freeze != (0, 0);
@@ -1480,12 +1397,8 @@ impl Doc for SheetDoc {
 
     fn draw(&mut self, ui: &mut Ui, area: Rect, active: bool) {
         let frame = Rect::new(area.x, area.y + 1, area.w, area.h - 1);
-        let title = self.title.clone();
-        let inner = draw_frame(ui, frame, &title, active);
-        if self.view_chart.map(|i| i >= self.charts.len()).unwrap_or(false) {
-            self.view_chart = None;
-        }
-        self.draw_grid(ui, inner, frame, active);
+        let inner = draw_frame(ui, frame, &self.title, active);
+        self.draw_grid(ui, inner, frame);
     }
 
     fn has_entry(&self) -> bool {
@@ -1631,15 +1544,13 @@ impl Doc for SheetDoc {
             Key::F(5) => self.goto_dialog(ui),
             Key::F(7) => self.search(ui, false),
             Key::F(8) => {
-                if k.ctrl && k.shift {
-                    self.command(ui, SEL_ALL, ctx);
-                } else if k.ctrl {
-                    self.command(ui, SEL_ROW, ctx);
-                } else if k.shift {
-                    self.command(ui, SEL_COL, ctx);
-                } else {
-                    self.command(ui, SEL_CELLS, ctx);
-                }
+                let cmd = match (k.ctrl, k.shift) {
+                    (true, true) => SEL_ALL,
+                    (true, false) => SEL_ROW,
+                    (false, true) => SEL_COL,
+                    (false, false) => SEL_CELLS,
+                };
+                self.command(ui, cmd, ctx);
             }
             Key::F(9) => self.sheet.recalc(),
             Key::Delete => self.command(ui, EDIT_CLEAR, ctx),
@@ -1806,21 +1717,16 @@ impl Doc for SheetDoc {
                 }
             }
             EDIT_RANGE_NAME => self.range_name_dialog(ui),
-            PRINT_PRINT => {
-                if let Some(ci) = self.view_chart {
-                    let lines = self.chart_lines(ci);
-                    print_dialog(ui, &lines, &self.setup, &self.title);
-                } else {
-                    let lines = self.print_lines(false);
-                    print_dialog(ui, &lines, &self.setup, &self.title);
-                }
-            }
-            PRINT_PREVIEW => {
+            PRINT_PRINT | PRINT_PREVIEW => {
                 let lines = match self.view_chart {
                     Some(ci) => self.chart_lines(ci),
-                    None => self.print_lines(false),
+                    None => self.print_lines(),
                 };
-                preview_dialog(ui, &lines, &self.setup, &self.title);
+                if cmd == PRINT_PRINT {
+                    print_dialog(ui, &lines, &self.setup, &self.title);
+                } else {
+                    preview_dialog(ui, &lines, &self.setup, &self.title);
+                }
             }
             PRINT_SETUP => {
                 if page_setup_dialog(ui, &mut self.setup, ctx.settings) {
@@ -1871,7 +1777,8 @@ impl Doc for SheetDoc {
             FMT_GENERAL => set_fmt(self, Format::General),
             FMT_TF => set_fmt(self, Format::TrueFalse),
             FMT_FIXED | FMT_CURRENCY | FMT_COMMA | FMT_PERCENT | FMT_EXP => {
-                if let Some(n) = self.decimals_dialog(ui) {
+                if let Some(n) = number_dialog(ui, (33, 7), "Number of ~decimals:", "2", 0..=7, "Number of decimals not valid: use 0 to 7.") {
+                    let n = n as u8;
                     let f = match cmd {
                         FMT_FIXED => Format::Fixed(n),
                         FMT_CURRENCY => Format::Currency(n),

@@ -97,7 +97,6 @@ impl AnyDoc {
     }
 }
 
-#[derive(Clone, Debug)]
 struct Alarm {
     message: String,
     /// Local date `YYYY-MM-DD` and time `HH:MM`.
@@ -489,10 +488,8 @@ impl App {
             return;
         }
         let i = self.active;
-        if self.maximized {
-            // a maximized window has nowhere to go: give it back its own place first
-            self.maximized = false;
-        }
+        // a maximized window has nowhere to go: give it back its own place first
+        self.maximized = false;
         let d = desk(ui);
         let mut r = self.wins[i];
         loop {
@@ -623,7 +620,6 @@ impl App {
                 self.draw_about(ui);
             }
         } else {
-            // windows from the bottom one to the top (active) one
             let active = self.active;
             let work = Rect::new(0, 1, w, h - 3);
             for i in self.order.clone() {
@@ -654,12 +650,10 @@ impl App {
             }
             ui.screen.reset_clip();
         }
-        // status line
         ui.screen.fill(Rect::new(0, h - 2, w, 1), ' ', t.status);
         if let Some(d) = self.docs.get(self.active) {
             ui.screen.print_pad(0, h - 2, &d.doc_ref().status(), w - 11, t.status);
         }
-        // message line
         let mut msg = self.docs.get(self.active).map(|d| d.doc_ref().message()).unwrap_or_default();
         if msg.is_empty() {
             msg = "Press ALT+letter or F10 to choose commands.".to_string();
@@ -714,7 +708,6 @@ impl App {
     }
 
     fn on_key(&mut self, ui: &mut Ui, k: KeyEvent) {
-        // Alt+letter opens the matching menu.
         if k.alt && !k.ctrl {
             if let Key::Char(c) = k.key {
                 let menus = self.menus();
@@ -766,7 +759,7 @@ impl App {
         match cmd {
             CMD_NEW => self.create_new(ui),
             CMD_OPEN => {
-                if let Some(p) = files::open_dialog(ui, &mut self.dir, "", "*.*") {
+                if let Some(p) = files::open_dialog(ui, &mut self.dir, "") {
                     self.open_path(ui, &p);
                 }
             }
@@ -817,22 +810,13 @@ impl App {
         self.activate(self.docs.len() - 1);
     }
 
-    fn next_title(&mut self, kind: DocKind) -> String {
-        let i = match kind {
-            DocKind::Word => 0,
-            DocKind::Sheet => 1,
-            DocKind::Data => 2,
-        };
-        self.counters[i] += 1;
-        format!("{}{}.{}", kind.base(), self.counters[i], kind.ext())
-    }
-
     pub fn new_doc(&mut self, ui: &mut Ui, kind: DocKind) {
         if self.docs.len() >= MAX_DOCS {
             alert(ui, "Too many files open. Close a file first.");
             return;
         }
-        let title = self.next_title(kind);
+        self.counters[kind as usize] += 1;
+        let title = format!("{}{}.{}", kind.base(), self.counters[kind as usize], kind.ext());
         let d = match kind {
             DocKind::Word => AnyDoc::Word(WordDoc::new(title)),
             DocKind::Sheet => AnyDoc::Sheet(SheetDoc::new(title)),
@@ -1007,10 +991,7 @@ impl App {
         d.label(2, 1, "Type exit there to come back.");
         let c = d.text(2, 3, "~Command:", 26, "");
         d.button_row(&[(" ~Run ", 1), ("Cancel", 0)]);
-        if d.run(ui).is_none() {
-            return;
-        }
-        if ui.is_headless() {
+        if d.run(ui).is_none() || ui.is_headless() {
             return;
         }
         let cmd = d.text_value(c);
@@ -1326,7 +1307,7 @@ impl App {
                 0 => a.last_fired.is_empty() && format!("{} {}", a.date, a.time) <= stamp,
                 1 => true,
                 2 => weekday <= 5,
-                3 => days_between(&a.date, &today).map(|d| d % 7 == 0).unwrap_or(false),
+                3 => day_number(&a.date).zip(day_number(&today)).is_some_and(|(d0, d1)| (d1 - d0) % 7 == 0),
                 4 => a.date[8..] == today[8..],
                 _ => a.date[5..] == today[5..],
             };
@@ -1353,8 +1334,4 @@ impl App {
 fn day_number(s: &str) -> Option<i64> {
     let serial = calc::date_to_serial(s.get(0..4)?.parse().ok()?, s.get(5..7)?.parse().ok()?, s.get(8..10)?.parse().ok()?)?;
     Some(serial as i64)
-}
-
-fn days_between(a: &str, b: &str) -> Option<i64> {
-    Some(day_number(b)? - day_number(a)?)
 }

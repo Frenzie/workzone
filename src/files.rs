@@ -1,7 +1,7 @@
 //! File dialogs (open, save as) and simple file management.
 
 use std::path::{Path, PathBuf};
-use tui::{alert, confirm, prompt, Dialog, DlgAction, DlgEvent, Ui, CANCEL, OK};
+use tui::{alert, confirm, prompt, Dialog, DlgAction, DlgEvent, Ui, OK};
 
 fn wildcard_match(pat: &str, name: &str) -> bool {
     fn go(p: &[char], n: &[char]) -> bool {
@@ -57,21 +57,25 @@ fn has_wild(s: &str) -> bool {
     s.contains('*') || s.contains('?')
 }
 
+fn typed_path(dir: &Path, typed: &str) -> PathBuf {
+    match typed.strip_prefix("~/") {
+        Some(rest) => std::env::var("HOME").map(PathBuf::from).unwrap_or_default().join(rest),
+        None => dir.join(typed),
+    }
+}
+
 /// The Open Existing File dialog. `dir` is updated as the user changes directory.
-pub fn open_dialog(ui: &mut Ui, dir: &mut PathBuf, title: &str, pattern0: &str) -> Option<PathBuf> {
-    let mut pattern = pattern0.to_string();
+pub fn open_dialog(ui: &mut Ui, dir: &mut PathBuf, title: &str) -> Option<PathBuf> {
     let mut d = Dialog::new(title, 64, 20);
-    let name = d.text(2, 1, "File to ~open:", 30, &pattern);
-    let dir_label = d.label(2, 3, "");
-    let (files, dirs) = list_dir(dir, &pattern);
+    let name = d.text(2, 1, "File to ~open:", 30, "*.*");
+    let dir_label = d.label(2, 3, &format!("Files in: {}", short_dir(dir, 48)));
+    let (files, dirs) = list_dir(dir, "*.*");
     let flist = d.list(2, 5, 34, 11, "~Files:", files, 0);
     let dlist = d.list(38, 5, 22, 11, "~Directories:", dirs, 0);
-    d.set_label(dir_label, &format!("Files in: {}", short_dir(dir, 48)));
     d.ok_cancel();
-    let mut result: Option<PathBuf> = None;
     let cur_dir = std::cell::RefCell::new(dir.clone());
     let res_cell = std::cell::RefCell::new(None::<PathBuf>);
-    let pat_cell = std::cell::RefCell::new(pattern.clone());
+    let pat_cell = std::cell::RefCell::new("*.*".to_string());
     let refresh = |d: &mut Dialog| {
         let dirp = cur_dir.borrow().clone();
         let (f, ds) = list_dir(&dirp, &pat_cell.borrow());
@@ -79,7 +83,19 @@ pub fn open_dialog(ui: &mut Ui, dir: &mut PathBuf, title: &str, pattern0: &str) 
         d.set_items(dlist, ds);
         d.set_label(dir_label, &format!("Files in: {}", short_dir(&dirp, 48)));
     };
-    let out = d.run_with(ui, &mut |d, ev| match ev {
+    let change_dir = |d: &mut Dialog| {
+        if let Some(s) = d.selected_item(dlist) {
+            let mut p = cur_dir.borrow().clone();
+            if s == ".." {
+                p.pop();
+            } else {
+                p.push(s);
+            }
+            *cur_dir.borrow_mut() = p;
+            refresh(d);
+        }
+    };
+    d.run_with(ui, &mut |d, ev| match ev {
         DlgEvent::Changed(id) if *id == flist => {
             if let Some(s) = d.selected_item(flist) {
                 d.set_text(name, &s);
@@ -87,16 +103,7 @@ pub fn open_dialog(ui: &mut Ui, dir: &mut PathBuf, title: &str, pattern0: &str) 
             Some(DlgAction::Continue)
         }
         DlgEvent::Activate(id) if *id == dlist => {
-            if let Some(s) = d.selected_item(dlist) {
-                let mut p = cur_dir.borrow().clone();
-                if s == ".." {
-                    p.pop();
-                } else {
-                    p.push(s);
-                }
-                *cur_dir.borrow_mut() = p;
-                refresh(d);
-            }
+            change_dir(d);
             Some(DlgAction::Continue)
         }
         DlgEvent::Activate(id) if *id == flist => {
@@ -108,16 +115,7 @@ pub fn open_dialog(ui: &mut Ui, dir: &mut PathBuf, title: &str, pattern0: &str) 
         }
         DlgEvent::Button(OK) => {
             if d.focus == dlist {
-                if let Some(s) = d.selected_item(dlist) {
-                    let mut p = cur_dir.borrow().clone();
-                    if s == ".." {
-                        p.pop();
-                    } else {
-                        p.push(s);
-                    }
-                    *cur_dir.borrow_mut() = p;
-                    refresh(d);
-                }
+                change_dir(d);
                 return Some(DlgAction::Continue);
             }
             let typed = d.text_value(name);
@@ -129,13 +127,7 @@ pub fn open_dialog(ui: &mut Ui, dir: &mut PathBuf, title: &str, pattern0: &str) 
                 refresh(d);
                 return Some(DlgAction::Continue);
             }
-            let p = if typed.starts_with('/') {
-                PathBuf::from(&typed)
-            } else if let Some(rest) = typed.strip_prefix("~/") {
-                std::env::var("HOME").map(PathBuf::from).unwrap_or_default().join(rest)
-            } else {
-                cur_dir.borrow().join(&typed)
-            };
+            let p = typed_path(&cur_dir.borrow(), &typed);
             if p.is_dir() {
                 *cur_dir.borrow_mut() = p.canonicalize().unwrap_or(p);
                 d.set_text(name, &pat_cell.borrow());
@@ -147,14 +139,8 @@ pub fn open_dialog(ui: &mut Ui, dir: &mut PathBuf, title: &str, pattern0: &str) 
         }
         _ => None,
     });
-    pattern = pat_cell.borrow().clone();
-    let _ = pattern;
-    *dir = cur_dir.borrow().clone();
-    if out == Some(OK) {
-        result = res_cell.borrow().clone();
-    }
-    let _ = CANCEL;
-    result
+    *dir = cur_dir.into_inner();
+    res_cell.into_inner()
 }
 
 /// The Save As dialog. `formats` lists the available formats (first = native); returns the
@@ -183,7 +169,7 @@ pub fn save_dialog(ui: &mut Ui, dir: &mut PathBuf, current: &str, formats: &[&st
             *cur_dir.borrow_mut() = p;
         }
     };
-    let out = d.run_with(ui, &mut |d, ev| match ev {
+    d.run_with(ui, &mut |d, ev| match ev {
         DlgEvent::Activate(id) if *id == dlist => {
             change_dir(d);
             Some(DlgAction::Continue)
@@ -197,29 +183,17 @@ pub fn save_dialog(ui: &mut Ui, dir: &mut PathBuf, current: &str, formats: &[&st
             if typed.is_empty() || has_wild(&typed) {
                 return Some(DlgAction::Continue);
             }
-            let p = if typed.starts_with('/') {
-                PathBuf::from(&typed)
-            } else if let Some(rest) = typed.strip_prefix("~/") {
-                std::env::var("HOME").map(PathBuf::from).unwrap_or_default().join(rest)
-            } else {
-                cur_dir.borrow().join(&typed)
-            };
-            *res.borrow_mut() = Some((p, d.selected(fmt)));
+            *res.borrow_mut() = Some((typed_path(&cur_dir.borrow(), &typed), d.selected(fmt)));
             Some(DlgAction::Close(Some(OK)))
         }
         _ => None,
     });
-    *dir = cur_dir.borrow().clone();
-    if out != Some(OK) {
+    *dir = cur_dir.into_inner();
+    let (p, f) = res.into_inner()?;
+    if p.exists() && !confirm(ui, &format!("Replace existing file {}?", p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())) {
         return None;
     }
-    let r = res.borrow().clone();
-    if let Some((p, _)) = &r {
-        if p.exists() && !confirm(ui, &format!("Replace existing file {}?", p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())) {
-            return None;
-        }
-    }
-    r
+    Some((p, f))
 }
 
 /// File Management: copy, delete, rename files; create and remove directories.
@@ -233,10 +207,10 @@ pub fn file_management(ui: &mut Ui, dir: &mut PathBuf) {
         }
         match d.selected(ops) {
             0 => {
-                if let Some(src) = open_dialog(ui, dir, "Copy File", "*.*") {
+                if let Some(src) = open_dialog(ui, dir, "Copy File") {
                     if let Some(to) = prompt(ui, "Copy File", "Copy ~to:", "", 30) {
                         if !to.is_empty() {
-                            let dest = if to.starts_with('/') { PathBuf::from(&to) } else { dir.join(&to) };
+                            let dest = dir.join(&to);
                             let dest = if dest.is_dir() { dest.join(src.file_name().unwrap_or_default()) } else { dest };
                             match std::fs::copy(&src, &dest) {
                                 Ok(_) => alert(ui, "File copied."),
@@ -247,7 +221,7 @@ pub fn file_management(ui: &mut Ui, dir: &mut PathBuf) {
                 }
             }
             1 => {
-                if let Some(p) = open_dialog(ui, dir, "Delete File", "*.*") {
+                if let Some(p) = open_dialog(ui, dir, "Delete File") {
                     let n = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                     if confirm(ui, &format!("OK to delete {}?", n)) {
                         if let Err(e) = std::fs::remove_file(&p) {
@@ -257,7 +231,7 @@ pub fn file_management(ui: &mut Ui, dir: &mut PathBuf) {
                 }
             }
             2 => {
-                if let Some(p) = open_dialog(ui, dir, "Rename File", "*.*") {
+                if let Some(p) = open_dialog(ui, dir, "Rename File") {
                     if let Some(to) = prompt(ui, "Rename File", "New fi~le name:", "", 30) {
                         if !to.is_empty() {
                             let dest = p.parent().map(|d| d.join(&to)).unwrap_or_else(|| PathBuf::from(&to));

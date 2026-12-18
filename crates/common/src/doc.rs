@@ -169,9 +169,7 @@ pub fn draw_frame(ui: &mut Ui, r: Rect, title: &str, active: bool) -> Rect {
     if r.w < 4 || r.h < 3 {
         return r.inset(1);
     }
-    // title bar
-    let line = if t.win_double { '═' } else { '─' };
-    ui.screen.hline(r.x, r.y, r.w, line, bar);
+    ui.screen.hline(r.x, r.y, r.w, '═', bar);
     ui.screen.put(r.x, r.y, '■', bar);
     ui.screen.put(r.right() - 1, r.y, '↕', bar);
     let label = format!(" {} ", title);
@@ -179,12 +177,11 @@ pub fn draw_frame(ui: &mut Ui, r: Rect, title: &str, active: bool) -> Rect {
     if n < r.w - 4 {
         ui.screen.print(r.x + (r.w - n) / 2, r.y, &label, bar);
     }
-    // left edge, right column, bottom row
     ui.screen.vline(r.x, r.y + 1, r.h - 2, '│', edge);
     ui.screen.vline(r.right() - 1, r.y + 1, r.h - 2, ' ', edge);
     ui.screen.hline(r.x, r.bottom() - 1, r.w, ' ', edge);
     ui.screen.put(r.x, r.bottom() - 1, '└', edge);
-    ui.screen.put(r.right() - 1, r.bottom() - 1, if t.win_double { '╝' } else { '┘' }, edge);
+    ui.screen.put(r.right() - 1, r.bottom() - 1, '╝', edge);
     r.inset(1)
 }
 

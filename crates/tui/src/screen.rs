@@ -43,9 +43,6 @@ impl Style {
     pub const fn with(self, attr: u8) -> Style {
         Style { fg: self.fg, bg: self.bg, attr: self.attr | attr }
     }
-    pub const fn reversed(self) -> Style {
-        Style { fg: self.bg, bg: self.fg, attr: self.attr }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

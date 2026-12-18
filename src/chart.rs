@@ -56,10 +56,6 @@ impl ChartKind {
             ChartKind::XY => "~X-Y",
         }
     }
-
-    fn index(self) -> usize {
-        ChartKind::ALL.iter().position(|k| *k == self).unwrap_or(0)
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -119,7 +115,7 @@ impl Chart {
 
     /// One line of text holding the whole chart definition.
     pub fn to_line(&self) -> String {
-        let mut f: Vec<String> = vec![esc(&self.name), self.kind.index().to_string()];
+        let mut f: Vec<String> = vec![esc(&self.name), (self.kind as usize).to_string()];
         for r in self.y.iter().chain(std::iter::once(&self.x)) {
             f.push(r.map(|r| r.name()).unwrap_or_default());
         }
@@ -459,7 +455,6 @@ pub fn draw(scr: &mut Screen, r: Rect, chart: &Chart, sheet: &Sheet, theme: &The
     let num = |k: usize, i: usize| -> Option<f64> { series[k].1.get(i).copied().flatten() };
     let m = series.len();
 
-    // value range
     let stacked = matches!(chart.kind, ChartKind::StackedBar | ChartKind::StackedLine | ChartKind::AreaLine);
     let (mut lo, mut hi) = (0.0f64, 0.0f64);
     if chart.kind == ChartKind::Bar100 {
@@ -499,7 +494,6 @@ pub fn draw(scr: &mut Screen, r: Rect, chart: &Chart, sheet: &Sheet, theme: &The
     let yb = |v: f64| -> i32 { (((sc.max - v) / (sc.max - sc.min)) * gh as f64).round() as i32 };
     let yp = |v: f64| -> i32 { yb(v).clamp(0, gh - 1) };
 
-    // axes, tick labels and grid lines
     for y in plot.y..plot.y + plot.h {
         scr.put(plot.x - 1, y, '│', base);
     }

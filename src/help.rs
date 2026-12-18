@@ -36,14 +36,12 @@ const TOPICS: &[(usize, &str, &str)] = &[
     (5, "Finding Records", "1. In a database choose View, Query.\n2. Type what to match in one or more fields.\n3. Press F10 or choose another view. Only matching records are shown.\n4. Choose Select, Show All Records to see everything again."),
 ];
 
-/// Show one topic by title.
 pub fn show_topic(ui: &mut Ui, title: &str) {
     if let Some((_, t, text)) = TOPICS.iter().find(|(_, t, _)| *t == title) {
         viewer(ui, t, text);
     }
 }
 
-/// Scrollable text window.
 fn viewer(ui: &mut Ui, title: &str, text: &str) {
     let full = ui.screen.area();
     let saved = ui.screen.save(full);

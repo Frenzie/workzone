@@ -43,22 +43,8 @@ impl KeyEvent {
     pub const fn plain(key: Key) -> KeyEvent {
         KeyEvent { key, ctrl: false, alt: false, shift: false }
     }
-    /// True for an unmodified (or shift-only) key.
-    pub fn is(&self, key: Key) -> bool {
-        self.key == key && !self.ctrl && !self.alt
-    }
     pub fn is_ctrl(&self, c: char) -> bool {
         self.ctrl && !self.alt && matches!(self.key, Key::Char(k) if k.to_ascii_lowercase() == c)
-    }
-    pub fn is_alt(&self, c: char) -> bool {
-        self.alt && !self.ctrl && matches!(self.key, Key::Char(k) if k.to_ascii_lowercase() == c)
-    }
-    /// The typed character for plain text input, if any.
-    pub fn text_char(&self) -> Option<char> {
-        match self.key {
-            Key::Char(c) if !self.ctrl && !self.alt => Some(c),
-            _ => None,
-        }
     }
 }
 
@@ -98,7 +84,6 @@ pub struct Ui {
     /// that documents and dialogs only ever see clicks, drags and the wheel.
     pub want_moves: bool,
     front: Vec<Cell>,
-    front_cursor: Option<(i32, i32)>,
     live: bool,
     script: VecDeque<Event>,
     idle_frames: u32,
@@ -129,19 +114,9 @@ impl Ui {
         let mut out = io::stdout();
         execute!(out, terminal::EnterAlternateScreen, event::EnableMouseCapture, cursor::Hide)?;
         let (w, h) = usable_size(terminal::size().unwrap_or((80, 25)));
-        Ok(Ui {
-            screen: Screen::new(w, h),
-            theme: Theme::default(),
-            want_moves: false,
-            front: Vec::new(),
-            front_cursor: None,
-            live: true,
-            script: VecDeque::new(),
-            idle_frames: 0,
-            shot: None,
-            last_click: None,
-            force_full: true,
-        })
+        let mut ui = Ui::new_headless(w, h, None);
+        ui.live = true;
+        Ok(ui)
     }
 
     /// Off-screen mode: nothing is written to a terminal. Events come from `push_event`;
@@ -150,10 +125,9 @@ impl Ui {
     pub fn new_headless(w: i32, h: i32, shot: Option<String>) -> Ui {
         Ui {
             screen: Screen::new(w, h),
-            theme: Theme::default(),
+            theme: Theme::colour(),
             want_moves: false,
             front: Vec::new(),
-            front_cursor: None,
             live: false,
             script: VecDeque::new(),
             idle_frames: 0,
@@ -249,13 +223,7 @@ impl Ui {
         }
         let _ = out.flush();
         self.front = self.screen.cells.clone();
-        self.front_cursor = self.screen.cursor;
         self.force_full = false;
-    }
-
-    /// Ask for the whole screen to be repainted on the next flush.
-    pub fn invalidate(&mut self) {
-        self.force_full = true;
     }
 
     /// Flush, then wait up to `timeout` for the next event.
@@ -271,7 +239,7 @@ impl Ui {
             self.idle_frames += 1;
             if self.idle_frames >= 120 {
                 if let Some(path) = self.shot.take() {
-                    let saved = if path.ends_with(".txt") { self.save_text(&path) } else { crate::png::save_png(&self.screen, &path, 2) };
+                    let saved = if path.ends_with(".txt") { self.save_text(&path) } else { crate::png::save_png(&self.screen, &path) };
                     match saved {
                         Ok(()) => std::process::exit(0),
                         Err(e) => {
@@ -366,11 +334,6 @@ impl Ui {
             out.push('\n');
         }
         std::fs::write(path, out).map_err(|e| e.to_string())
-    }
-
-    /// Save the current screen buffer as a PNG picture.
-    pub fn save_png(&self, path: &str) -> Result<(), String> {
-        crate::png::save_png(&self.screen, path, 2)
     }
 }
 

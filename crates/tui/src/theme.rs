@@ -15,7 +15,6 @@ pub struct Theme {
     pub menu_disabled: Style,
     pub dialog: Style,
     pub dialog_hot: Style,
-    pub dialog_title: Style,
     pub field: Style,
     pub field_focus: Style,
     pub list_sel: Style,
@@ -27,7 +26,6 @@ pub struct Theme {
     pub win_frame: Style,
     pub win_frame_inactive: Style,
     pub win_title: Style,
-    pub win_double: bool,
     pub text: Style,
     pub text_sel: Style,
     pub ruler: Style,
@@ -40,10 +38,6 @@ pub struct Theme {
 }
 
 impl Theme {
-    pub fn default() -> Theme {
-        Theme::colour()
-    }
-
     /// The colour set the original uses on a colour display.
     pub fn colour() -> Theme {
         Theme {
@@ -58,7 +52,6 @@ impl Theme {
             menu_disabled: Style::dos(0x78),
             dialog: Style::dos(0x70),
             dialog_hot: Style::dos(0x7f),
-            dialog_title: Style::dos(0x70),
             field: Style::dos(0x70),
             field_focus: Style::dos(0x07),
             list_sel: Style::dos(0x78),
@@ -70,7 +63,6 @@ impl Theme {
             win_frame: Style::dos(0x50),
             win_frame_inactive: Style::dos(0xA0),
             win_title: Style::dos(0x20),
-            win_double: true,
             text: Style::dos(0x17),
             text_sel: Style::dos(0x30),
             ruler: Style::dos(0x57),
@@ -100,7 +92,6 @@ impl Theme {
             menu_disabled: Style::dos(0x78),
             dialog: r,
             dialog_hot: Style::dos(0x7f),
-            dialog_title: r,
             field: r,
             field_focus: b,
             list_sel: n,
@@ -112,7 +103,6 @@ impl Theme {
             win_frame: n,
             win_frame_inactive: n,
             win_title: r,
-            win_double: true,
             text: n,
             text_sel: r,
             ruler: n,
