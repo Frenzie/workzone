@@ -1,0 +1,1 @@
+menu_item :main :Workshop :cmd_spawn :quiet:exec /mnt/onboard/.adds/workshop/workshop.sh

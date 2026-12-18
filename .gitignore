@@ -1,5 +1,7 @@
 target/
 shots/
+.eink/
+dist/
 
 # the original program
 *.7z
