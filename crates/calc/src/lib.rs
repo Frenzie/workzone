@@ -48,9 +48,7 @@ pub use wks::{wks_formulas, WksFormula};
 pub const MAX_ROWS: usize = 4096;
 pub const MAX_COLS: usize = 256;
 
-/// Default column width in characters.
 pub const DEFAULT_COL_WIDTH: usize = 10;
-/// Widest column allowed.
 pub const MAX_COL_WIDTH: usize = 79;
 
 /// Column letters for a zero-based column index: 0 is `A`, 255 is `IV`.
@@ -127,16 +125,8 @@ pub fn parse_cell_ref(s: &str) -> Option<(usize, usize)> {
 /// Parses `A1:C5` (or a single cell `A1`) into a normalized range.
 pub fn parse_range(s: &str) -> Option<Range> {
     let s = s.trim();
-    let (a, b) = match s.split_once("..").or_else(|| s.split_once(':')) {
-        Some((a, b)) => (a, Some(b)),
-        None => (s, None),
-    };
+    let (a, b) = s.split_once("..").or_else(|| s.split_once(':')).unwrap_or((s, s));
     let (r1, c1) = parse_cell_ref(a)?;
-    match b {
-        Some(b) => {
-            let (r2, c2) = parse_cell_ref(b)?;
-            Some(Range::new(r1, c1, r2, c2))
-        }
-        None => Some(Range::cell(r1, c1)),
-    }
+    let (r2, c2) = parse_cell_ref(b)?;
+    Some(Range::new(r1, c1, r2, c2))
 }

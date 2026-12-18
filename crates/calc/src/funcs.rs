@@ -15,9 +15,6 @@ macro_rules! functions {
         pub(crate) enum Func { $($var),* }
 
         impl Func {
-            #[cfg(test)]
-            pub(crate) const ALL: &'static [Func] = &[$(Func::$var),*];
-
             pub(crate) fn name(self) -> &'static str {
                 match self { $(Func::$var => $name),* }
             }
@@ -28,11 +25,7 @@ macro_rules! functions {
             }
 
             pub(crate) fn from_name(s: &str) -> Option<Func> {
-                if s.len() > 8 {
-                    return None;
-                }
-                let up = s.to_ascii_uppercase();
-                match up.as_str() {
+                match s.to_ascii_uppercase().as_str() {
                     $($name => Some(Func::$var),)*
                     _ => None,
                 }
@@ -101,7 +94,6 @@ functions! {
     Year "YEAR" 1 1,
 }
 
-/// A function argument: either a block of cells or a single value.
 enum Arg {
     Rng(Range),
     Val(Value),
@@ -124,12 +116,12 @@ fn arg(e: &Expr, ctx: &mut dyn Ctx) -> Arg {
 fn nums(args: &[Expr], ctx: &mut dyn Ctx, n: usize) -> Result<[f64; 4], Value> {
     let mut out = [0.0; 4];
     let mut na = false;
-    let mut err = args.len() < n;
-    for (i, slot) in out.iter_mut().enumerate().take(n.min(4)) {
-        match args.get(i).map(|a| eval(a, ctx)) {
-            Some(Value::Err) | None => err = true,
-            Some(Value::NA) => na = true,
-            Some(v) => *slot = num(&v),
+    let mut err = false;
+    for (slot, a) in out.iter_mut().zip(&args[..n]) {
+        match eval(a, ctx) {
+            Value::Err => err = true,
+            Value::NA => na = true,
+            v => *slot = num(&v),
         }
     }
     if err {
@@ -255,15 +247,9 @@ fn rand() -> f64 {
 }
 
 fn lookup(args: &[Expr], ctx: &mut dyn Ctx, vertical: bool) -> Value {
-    if args.len() < 3 {
-        return Value::Err;
-    }
     let before = ctx.pending();
     let key = eval(&args[0], ctx);
-    let rg = match arg(&args[1], ctx) {
-        Arg::Rng(rg) => rg,
-        Arg::Val(_) => return Value::Err,
-    };
+    let Arg::Rng(rg) = arg(&args[1], ctx) else { return Value::Err };
     let off = match eval(&args[2], ctx) {
         Value::Err => return Value::Err,
         Value::NA => return Value::NA,
@@ -386,22 +372,8 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
         Func::Int => finite(n!(1)[0].trunc()),
         Func::Sqrt => finite(n!(1)[0].sqrt()),
         Func::Exp => finite(n!(1)[0].exp()),
-        Func::Ln => {
-            let x = n!(1)[0];
-            if x <= 0.0 {
-                Value::Err
-            } else {
-                finite(x.ln())
-            }
-        }
-        Func::Log => {
-            let x = n!(1)[0];
-            if x <= 0.0 {
-                Value::Err
-            } else {
-                finite(x.log10())
-            }
-        }
+        Func::Ln => finite(n!(1)[0].ln()),
+        Func::Log => finite(n!(1)[0].log10()),
         Func::Sin => finite(n!(1)[0].sin()),
         Func::Cos => finite(n!(1)[0].cos()),
         Func::Tan => finite(n!(1)[0].tan()),
@@ -418,11 +390,7 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
         }
         Func::Mod => {
             let a = n!(2);
-            if a[1] == 0.0 {
-                Value::Err
-            } else {
-                finite(a[0] % a[1])
-            }
+            finite(a[0] % a[1])
         }
         Func::Round => {
             let a = n!(2);
@@ -435,9 +403,6 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
         }
 
         Func::If => {
-            if args.len() < 3 {
-                return Value::Err;
-            }
             let before = ctx.pending();
             let cond = eval(&args[0], ctx);
             if ctx.pending() != before {
@@ -457,9 +422,6 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
             }
         }
         Func::Choose => {
-            if args.len() < 2 {
-                return Value::Err;
-            }
             let before = ctx.pending();
             let pick = eval(&args[0], ctx);
             if ctx.pending() != before {
@@ -478,14 +440,8 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
                 }
             }
         }
-        Func::Iserr => match args.first().map(|a| eval(a, ctx)) {
-            Some(v) => bool_val(v == Value::Err),
-            None => Value::Err,
-        },
-        Func::Isna => match args.first().map(|a| eval(a, ctx)) {
-            Some(v) => bool_val(v == Value::NA),
-            None => Value::Err,
-        },
+        Func::Iserr => bool_val(eval(&args[0], ctx) == Value::Err),
+        Func::Isna => bool_val(eval(&args[0], ctx) == Value::NA),
 
         Func::Sum | Func::Avg | Func::Count | Func::Min | Func::Max | Func::Std | Func::Var => {
             let st = stats(args, ctx);
@@ -514,23 +470,17 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
             }
         }
 
-        Func::Cols | Func::Rows => match args.first().map(|a| arg(a, ctx)) {
-            Some(Arg::Rng(rg)) => {
+        Func::Cols | Func::Rows => match arg(&args[0], ctx) {
+            Arg::Rng(rg) => {
                 let count = if f == Func::Cols { rg.cols() } else { rg.rows() };
                 Value::Number(count as f64)
             }
-            _ => Value::Err,
+            Arg::Val(_) => Value::Err,
         },
         Func::Vlookup => lookup(args, ctx, true),
         Func::Hlookup => lookup(args, ctx, false),
         Func::Index => {
-            if args.len() < 3 {
-                return Value::Err;
-            }
-            let rg = match arg(&args[0], ctx) {
-                Arg::Rng(rg) => rg,
-                Arg::Val(_) => return Value::Err,
-            };
+            let Arg::Rng(rg) = arg(&args[0], ctx) else { return Value::Err };
             let before = ctx.pending();
             let a = match nums(&args[1..], ctx, 2) {
                 Ok(a) => a,
@@ -669,11 +619,7 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
         }
         Func::Sln => {
             let [cost, salvage, life, _] = n!(3);
-            if life == 0.0 {
-                Value::Err
-            } else {
-                finite((cost - salvage) / life)
-            }
+            finite((cost - salvage) / life)
         }
         Func::Syd => {
             let [cost, salvage, life, period] = n!(4);
@@ -701,14 +647,7 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
             finite(dep)
         }
         Func::Npv => {
-            if args.len() < 2 {
-                return Value::Err;
-            }
-            let rate = match eval(&args[0], ctx) {
-                Value::Err => return Value::Err,
-                Value::NA => return Value::NA,
-                v => num(&v),
-            };
+            let rate = n!(1)[0];
             let flows = match series(&args[1..], ctx) {
                 Ok(v) => v,
                 Err(v) => return v,
@@ -725,14 +664,7 @@ pub(crate) fn call(f: Func, args: &[Expr], ctx: &mut dyn Ctx) -> Value {
             finite(total)
         }
         Func::Irr => {
-            if args.len() < 2 {
-                return Value::Err;
-            }
-            let guess = match eval(&args[0], ctx) {
-                Value::Err => return Value::Err,
-                Value::NA => return Value::NA,
-                v => num(&v),
-            };
+            let guess = n!(1)[0];
             match series(&args[1..], ctx) {
                 Ok(flows) => irr(guess, &flows),
                 Err(v) => v,

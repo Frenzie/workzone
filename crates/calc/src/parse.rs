@@ -429,14 +429,6 @@ impl<'a> Parser<'a> {
         Ok(Expr::Unary(op, Box::new(operand)))
     }
 
-    fn known_name(&self, s: &str) -> Option<String> {
-        self.env
-            .names
-            .iter()
-            .find(|n| n.to_lowercase() == s.to_lowercase())
-            .cloned()
-    }
-
     fn call(&mut self, name: &str, need_parens: bool) -> Result<Expr, String> {
         let f = Func::from_name(name).ok_or_else(|| E_FUNC.to_string())?;
         let mut args = Vec::new();
@@ -468,10 +460,7 @@ impl<'a> Parser<'a> {
     }
 
     fn primary(&mut self) -> Result<Expr, String> {
-        let tok = match self.toks.get(self.pos) {
-            Some(t) => t.clone(),
-            None => return Err(E_OPERAND.to_string()),
-        };
+        let tok = self.peek().cloned().ok_or_else(|| E_OPERAND.to_string())?;
         self.pos += 1;
         match tok {
             Tok::Num(v, text) => Ok(Expr::Num(v, text)),
@@ -515,8 +504,8 @@ impl<'a> Parser<'a> {
                     }
                     return Ok(Expr::Ref(a));
                 }
-                if let Some(n) = self.known_name(&name) {
-                    return Ok(Expr::Name(n));
+                if let Some(n) = self.env.names.iter().find(|n| n.to_lowercase() == name.to_lowercase()) {
+                    return Ok(Expr::Name(n.clone()));
                 }
                 if let Some(f) = Func::from_name(&name) {
                     if f.arity().0 == 0 {

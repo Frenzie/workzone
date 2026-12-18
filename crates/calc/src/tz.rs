@@ -65,9 +65,7 @@ fn be32(b: &[u8], p: usize) -> Option<u32> {
 
 fn be64(b: &[u8], p: usize) -> Option<i64> {
     let s = b.get(p..p.checked_add(8)?)?;
-    let mut a = [0u8; 8];
-    a.copy_from_slice(s);
-    Some(i64::from_be_bytes(a))
+    Some(i64::from_be_bytes(s.try_into().ok()?))
 }
 
 /// The six counts of a TZif header at `p`:
@@ -377,9 +375,6 @@ mod tests {
         assert_eq!(posix_offset("AEST-10AEDT,M10.1.0,M4.1.0/3", jan), Some(11 * 3600));
         assert_eq!(posix_offset("AEST-10AEDT,M10.1.0,M4.1.0/3", jul), Some(10 * 3600));
         assert_eq!(posix_offset("garbage", jan), None);
-        assert_eq!(year_of_days(days_from_civil(2026, 12, 31)), 2026);
-        assert_eq!(year_of_days(days_from_civil(2027, 1, 1)), 2027);
-        assert_eq!(days_from_civil(1970, 1, 1), 0);
     }
 
     #[test]

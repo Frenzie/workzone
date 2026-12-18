@@ -23,7 +23,6 @@ impl Range {
         }
     }
 
-    /// A range covering exactly one cell.
     pub fn cell(r: usize, c: usize) -> Range {
         Range { r1: r, c1: c, r2: r, c2: c }
     }
@@ -76,15 +75,6 @@ pub enum Value {
 }
 
 impl Value {
-    pub fn is_empty(&self) -> bool {
-        matches!(self, Value::Empty)
-    }
-
-    pub fn is_error(&self) -> bool {
-        matches!(self, Value::Err | Value::NA)
-    }
-
-    /// The number held by the value, if it is a number.
     pub fn as_number(&self) -> Option<f64> {
         match self {
             Value::Number(n) => Some(*n),
@@ -93,7 +83,6 @@ impl Value {
     }
 }
 
-/// Date and time display forms.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum DateFmt {
     MDYShort,

@@ -113,7 +113,6 @@ pub(crate) fn current_year() -> i32 {
     serial_to_date(today_serial()).map(|d| d.0).unwrap_or(1989)
 }
 
-/// Seconds since midnight for the fraction of a serial.
 pub(crate) fn seconds_of_day(serial: f64) -> i64 {
     let frac = serial - serial.floor();
     let secs = (frac * 86400.0).round() as i64;

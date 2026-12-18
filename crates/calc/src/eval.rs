@@ -5,7 +5,6 @@ use crate::parse::{parse_formula, BinOp, Expr, ParseEnv, UnOp};
 use crate::value::{Range, Value};
 use std::cmp::Ordering;
 
-/// What a name stands for.
 pub(crate) enum NameVal {
     Range(Range),
     Value(Value),
@@ -14,7 +13,6 @@ pub(crate) enum NameVal {
 
 /// Where an expression gets its cells and names from.
 pub(crate) trait Ctx {
-    /// The value of one cell.
     fn cell(&mut self, r: usize, c: usize) -> Value;
     /// Calls `f` for every non-blank cell of the range, row by row.
     fn scan(&mut self, rg: Range, f: &mut dyn FnMut(&Value));
@@ -64,10 +62,7 @@ fn binary(op: BinOp, a: Value, b: Value) -> Value {
             (Value::Empty, Value::Text(y)) => Some(cmp_text("", y)),
             _ => num(&a).partial_cmp(&num(&b)),
         };
-        let ord = match ord {
-            Some(o) => o,
-            None => return Value::Err,
-        };
+        let Some(ord) = ord else { return Value::Err };
         return bool_val(match op {
             BinOp::Eq => ord == Ordering::Equal,
             BinOp::Ne => ord != Ordering::Equal,
@@ -82,20 +77,13 @@ fn binary(op: BinOp, a: Value, b: Value) -> Value {
         BinOp::Add => finite(x + y),
         BinOp::Sub => finite(x - y),
         BinOp::Mul => finite(x * y),
-        BinOp::Div => {
-            if y == 0.0 {
-                Value::Err
-            } else {
-                finite(x / y)
-            }
-        }
+        BinOp::Div => finite(x / y),
         BinOp::Pow => finite(x.powf(y)),
         BinOp::And => bool_val(x != 0.0 && y != 0.0),
         _ => bool_val(x != 0.0 || y != 0.0),
     }
 }
 
-/// Evaluates an expression to a single value.
 pub(crate) fn eval(e: &Expr, ctx: &mut dyn Ctx) -> Value {
     match e {
         Expr::Num(v, _) => Value::Number(*v),

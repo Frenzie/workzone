@@ -95,10 +95,6 @@ fn parse_format_code(s: &str) -> Option<Format> {
     })
 }
 
-fn flag(s: &str) -> bool {
-    s == "1"
-}
-
 impl Sheet {
     /// Writes the sheet in the native text format. Everything that can be
     /// set through this API is saved; formula results are not (they are
@@ -123,10 +119,7 @@ impl Sheet {
             out.push_str(&format!("N {} {}\n", rg.name(), escape(&name)));
         }
         for (r, c) in self.stored() {
-            let cell = match self.get(r, c) {
-                Some(cell) => cell,
-                None => continue,
-            };
+            let Some(cell) = self.get(r, c) else { continue };
             let style = format!(
                 "{}{}{}",
                 if cell.style.bold { 'b' } else { '-' },
@@ -182,18 +175,15 @@ impl Sheet {
         let mut manual = false;
         let mut cells: Vec<&str> = Vec::new();
         for line in lines {
-            let (kind, rest) = match line.split_once(' ') {
-                Some(parts) => parts,
-                None => continue,
-            };
+            let Some((kind, rest)) = line.split_once(' ') else { continue };
             match kind {
                 "O" => {
                     for item in rest.split_whitespace() {
                         if let Some((key, val)) = item.split_once('=') {
                             match key {
-                                "manual" => manual = flag(val),
-                                "formulas" => sheet.show_formulas = flag(val),
-                                "protect" => sheet.protect = flag(val),
+                                "manual" => manual = val == "1",
+                                "formulas" => sheet.show_formulas = val == "1",
+                                "protect" => sheet.protect = val == "1",
                                 "width" => {
                                     if let Ok(w) = val.parse::<usize>() {
                                         sheet.set_default_col_width(w);
@@ -235,10 +225,7 @@ impl Sheet {
                     _ => continue,
                 };
             let payload = it.next().unwrap_or("");
-            let (r, c) = match parse_cell_ref(pos) {
-                Some(p) => p,
-                None => continue,
-            };
+            let Some((r, c)) = parse_cell_ref(pos) else { continue };
             let parsed = match kind {
                 "n" => match payload.trim().parse::<f64>() {
                     Ok(v) if v.is_finite() => Parsed::Number(v, None),
@@ -270,12 +257,7 @@ impl Sheet {
                 };
                 cell.locked = lock != "U";
             }
-            // Stored without the automatic format of typed entries: the
-            // saved format is the one that counts.
-            match parsed {
-                Parsed::Number(v, _) => sheet.store(r, c, Parsed::Number(v, None)),
-                other => sheet.store(r, c, other),
-            }
+            sheet.store(r, c, parsed);
         }
         sheet.end_batch();
         sheet.manual_calc = manual;
@@ -285,10 +267,7 @@ impl Sheet {
     /// The sheet as comma-separated values, each cell as it is displayed
     /// (formatted, at full width).
     pub fn to_csv(&self) -> String {
-        let used = match self.used_range() {
-            Some(rg) => rg,
-            None => return String::new(),
-        };
+        let Some(used) = self.used_range() else { return String::new() };
         let mut out = String::new();
         for r in 0..=used.r2 {
             for c in 0..=used.c2 {

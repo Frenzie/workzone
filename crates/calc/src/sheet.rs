@@ -76,7 +76,6 @@ impl Cell {
 
 type Slot = Option<Box<Cell>>;
 
-/// How rows or columns are being inserted or deleted.
 #[derive(Clone, Copy)]
 enum Shift {
     InsRows(usize, usize),
@@ -168,18 +167,12 @@ pub struct Sheet {
     pub manual_calc: bool,
     /// When set, `display` shows formula text instead of results.
     pub show_formulas: bool,
-    /// "Protect data": locked cells should not be changed (see `can_edit`).
+    /// "Protect data": locked cells should not be changed.
     pub protect: bool,
     /// Opaque lines the user interface wants stored in the file.
     pub extras: Vec<String>,
     /// Set while loading, to postpone recalculation.
     batch: bool,
-}
-
-impl Default for Sheet {
-    fn default() -> Sheet {
-        Sheet::new()
-    }
 }
 
 struct SheetCtx<'a> {
@@ -227,18 +220,9 @@ impl<'a> Ctx for SheetCtx<'a> {
 
     fn scan(&mut self, rg: Range, f: &mut dyn FnMut(&Value)) {
         let sh = self.sh;
-        if sh.rows.is_empty() {
-            return;
-        }
-        let last_row = rg.r2.min(sh.rows.len() - 1);
-        for r in rg.r1..=last_row {
-            let row = &sh.rows[r];
-            if row.is_empty() || rg.c1 >= row.len() {
-                continue;
-            }
-            let last_col = rg.c2.min(row.len() - 1);
-            for c in rg.c1..=last_col {
-                if let Some(cell) = &row[c] {
+        for (r, row) in sh.rows.iter().enumerate().take(rg.r2 + 1).skip(rg.r1) {
+            for (c, slot) in row.iter().enumerate().take(rg.c2 + 1).skip(rg.c1) {
+                if let Some(cell) = slot {
                     if cell.content == Content::Empty {
                         continue;
                     }
@@ -287,7 +271,6 @@ fn auto_format(current: Format, implied: Format) -> Format {
     }
 }
 
-#[derive(PartialEq)]
 enum SortKey {
     Num(f64),
     Error,
@@ -381,9 +364,6 @@ impl Sheet {
     }
 
     fn put(&mut self, r: usize, c: usize, slot: Slot) {
-        if r >= MAX_ROWS || c >= MAX_COLS {
-            return;
-        }
         match slot {
             Some(cell) => {
                 if cell.is_default() {
@@ -417,34 +397,25 @@ impl Sheet {
         out
     }
 
-    fn for_each_formula(&mut self, f: &mut dyn FnMut(usize, usize, &mut Expr)) {
-        for (r, row) in self.rows.iter_mut().enumerate() {
-            for (c, slot) in row.iter_mut().enumerate() {
-                if let Some(cell) = slot {
-                    if let Content::Formula(e) = &mut cell.content {
-                        f(r, c, e);
-                    }
-                }
+    fn for_each_formula(&mut self, f: &mut dyn FnMut(&mut Expr)) {
+        for cell in self.rows.iter_mut().flatten().flatten() {
+            if let Content::Formula(e) = &mut cell.content {
+                f(e);
             }
         }
     }
 
     fn update_attrs(&mut self, range: Range, f: &dyn Fn(&mut Cell)) {
-        let rg = match range.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = range.clamped() else { return };
         for r in rg.r1..=rg.r2 {
             for c in rg.c1..=rg.c2 {
                 if let Some(cell) = self.get_mut(r, c) {
                     f(cell);
                     self.prune(r, c);
                 } else {
-                    let mut cell = Cell::new();
+                    let mut cell = Box::new(Cell::new());
                     f(&mut cell);
-                    if !cell.is_default() {
-                        self.put(r, c, Some(Box::new(cell)));
-                    }
+                    self.put(r, c, Some(cell));
                 }
             }
         }
@@ -452,12 +423,8 @@ impl Sheet {
 
     // ----- entering and reading ------------------------------------------
 
-    fn name_list(&self) -> Vec<String> {
-        self.names.iter().map(|(n, _)| n.clone()).collect()
-    }
-
     pub(crate) fn parse_input(&self, text: &str) -> Result<Parsed, String> {
-        let names = self.name_list();
+        let names: Vec<String> = self.names.iter().map(|(n, _)| n.clone()).collect();
         let env = ParseEnv { names: &names, free_names: false };
         classify(text, &env)
     }
@@ -512,10 +479,7 @@ impl Sheet {
     /// What the formula bar shows: formula text with `=`, a number in a
     /// form that can be typed back in, text with a leading `"`.
     pub fn input_text(&self, r: usize, c: usize) -> String {
-        let cell = match self.get(r, c) {
-            Some(cell) => cell,
-            None => return String::new(),
-        };
+        let Some(cell) = self.get(r, c) else { return String::new() };
         match &cell.content {
             Content::Empty => String::new(),
             Content::Text(s) => format!("\"{}", s),
@@ -596,10 +560,7 @@ impl Sheet {
     /// The alignment actually used: `General` resolves to left for text and
     /// right for numbers and errors.
     pub fn effective_align(&self, r: usize, c: usize) -> Align {
-        let cell = match self.get(r, c) {
-            Some(cell) => cell,
-            None => return Align::Left,
-        };
+        let Some(cell) = self.get(r, c) else { return Align::Left };
         if cell.align != Align::General {
             return cell.align;
         }
@@ -642,11 +603,6 @@ impl Sheet {
 
     pub fn set_locked(&mut self, range: Range, locked: bool) {
         self.update_attrs(range, &|cell| cell.locked = locked);
-    }
-
-    /// False when "protect data" is on and the cell is locked.
-    pub fn can_edit(&self, r: usize, c: usize) -> bool {
-        !(self.protect && self.locked(r, c))
     }
 
     pub fn col_width(&self, c: usize) -> usize {
@@ -867,10 +823,7 @@ impl Sheet {
     /// Defines (or redefines) a range name.
     pub fn set_name(&mut self, name: &str, range: Range) {
         let name = name.trim();
-        let rg = match range.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = range.clamped() else { return };
         if name.is_empty() || name.contains('\n') || name.contains('\r') {
             return;
         }
@@ -886,17 +839,14 @@ impl Sheet {
     /// is replaced by the cells it stood for.
     pub fn delete_name(&mut self, name: &str) {
         let low = name.trim().to_lowercase();
-        let rg = match self.name_range(&low) {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = self.name_range(&low) else { return };
         self.names.retain(|(n, _)| n.to_lowercase() != low);
         let plain = if rg.r1 == rg.r2 && rg.c1 == rg.c2 {
             Expr::Ref(CRef::rel(rg.r1, rg.c1))
         } else {
             Expr::Range(CRef::rel(rg.r1, rg.c1), CRef::rel(rg.r2, rg.c2))
         };
-        self.for_each_formula(&mut |_, _, e| {
+        self.for_each_formula(&mut |e| {
             walk_mut(e, &mut |node| {
                 if matches!(node, Expr::Name(n) if n.to_lowercase() == low) {
                     *node = plain.clone();
@@ -920,10 +870,7 @@ impl Sheet {
 
     /// Clears the contents of a range; formats stay.
     pub fn clear(&mut self, range: Range) {
-        let rg = match range.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = range.clamped() else { return };
         for r in rg.r1..=rg.r2.min(self.rows.len().saturating_sub(1)) {
             for c in rg.c1..=rg.c2 {
                 if let Some(cell) = self.get_mut(r, c) {
@@ -949,7 +896,7 @@ impl Sheet {
                 false
             }
         });
-        self.for_each_formula(&mut |_, _, e| {
+        self.for_each_formula(&mut |e| {
             walk_mut(e, &mut |node| {
                 let new = match node {
                     Expr::Ref(r) => Some(match shift.cell(r.r as usize, r.c as usize) {
@@ -1045,10 +992,7 @@ impl Sheet {
     }
 
     fn copy_block(&mut self, src: Range, dest_r: usize, dest_c: usize, values_only: bool) {
-        let src = match src.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(src) = src.clamped() else { return };
         if dest_r >= MAX_ROWS || dest_c >= MAX_COLS {
             return;
         }
@@ -1081,10 +1025,7 @@ impl Sheet {
         for r in src.r1..=src.r2 {
             for c in src.c1..=src.c2 {
                 let slot = it.next().unwrap_or(None);
-                let (tr, tc) = (r as i64 + dr, c as i64 + dc);
-                if tr >= 0 && tc >= 0 {
-                    self.put(tr as usize, tc as usize, slot);
-                }
+                self.put((r as i64 + dr) as usize, (c as i64 + dc) as usize, slot);
             }
         }
         self.changed();
@@ -1106,10 +1047,7 @@ impl Sheet {
     /// formula that pointed at a moved cell follows it. References to
     /// cells that the block lands on become ERR.
     pub fn move_range(&mut self, src: Range, dest_r: usize, dest_c: usize) {
-        let src = match src.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(src) = src.clamped() else { return };
         if dest_r >= MAX_ROWS || dest_c >= MAX_COLS {
             return;
         }
@@ -1152,7 +1090,7 @@ impl Sheet {
                 }
             }
         }
-        self.for_each_formula(&mut |_, _, e| {
+        self.for_each_formula(&mut |e| {
             walk_mut(e, &mut |node| {
                 let new = match node {
                     Expr::Ref(r) => {
@@ -1194,10 +1132,7 @@ impl Sheet {
 
     /// Copies the first column of the range into its other columns.
     pub fn fill_right(&mut self, range: Range) {
-        let rg = match range.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = range.clamped() else { return };
         for r in rg.r1..=rg.r2 {
             let first = self.get(r, rg.c1).cloned();
             for c in rg.c1 + 1..=rg.c2 {
@@ -1210,10 +1145,7 @@ impl Sheet {
 
     /// Copies the first row of the range into its other rows.
     pub fn fill_down(&mut self, range: Range) {
-        let rg = match range.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = range.clamped() else { return };
         for c in rg.c1..=rg.c2 {
             let first = self.get(rg.r1, c).cloned();
             for r in rg.r1 + 1..=rg.r2 {
@@ -1229,10 +1161,7 @@ impl Sheet {
     /// filled downwards from its own first cell. Nothing happens for a
     /// column or row whose first cell is not a number.
     pub fn fill_series(&mut self, range: Range, unit: SeriesUnit, step: f64) {
-        let rg = match range.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = range.clamped() else { return };
         if !step.is_finite() {
             return;
         }
@@ -1246,14 +1175,8 @@ impl Sheet {
         }
         for line in lines {
             let (r0, c0) = line[0];
-            let first = match self.get(r0, c0) {
-                Some(cell) => cell.clone(),
-                None => continue,
-            };
-            let start = match first.value {
-                Value::Number(n) => n,
-                _ => continue,
-            };
+            let Some(first) = self.get(r0, c0).cloned() else { continue };
+            let Value::Number(start) = first.value else { continue };
             let mut weekday_cur = start;
             for (i, &(r, c)) in line.iter().enumerate().skip(1) {
                 let next = match unit {
@@ -1302,10 +1225,7 @@ impl Sheet {
     /// last; text is compared without regard to case. In the rows that
     /// move, relative references to rows inside the sorted span move along.
     pub fn sort_rows(&mut self, range: Range, keys: &[(usize, bool)]) {
-        let rg = match range.clamped() {
-            Some(rg) => rg,
-            None => return,
-        };
+        let Some(rg) = range.clamped() else { return };
         if self.rows.len() <= rg.r1 || keys.is_empty() {
             return;
         }

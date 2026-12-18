@@ -166,19 +166,15 @@ pub(crate) fn classify(text: &str, env: &ParseEnv) -> Result<Parsed, String> {
 /// all its text is returned unchanged (evaluating it gives ERR).
 pub fn parse_entry(text: &str) -> Entry {
     let t = text.trim();
+    let strict = ParseEnv { names: &[], free_names: false };
     if t.starts_with('=') {
-        let strict = ParseEnv { names: &[], free_names: false };
-        if let Ok(e) = parse_formula(t, &strict) {
-            return Entry::Formula(format!("={}", to_text(&e)));
-        }
         let free = ParseEnv { names: &[], free_names: true };
-        return match parse_formula(t, &free) {
-            Ok(e) => Entry::Formula(format!("={}", to_text(&e))),
-            Err(_) => Entry::Formula(t.to_string()),
-        };
+        return Entry::Formula(match parse_formula(t, &strict).or_else(|_| parse_formula(t, &free)) {
+            Ok(e) => format!("={}", to_text(&e)),
+            Err(_) => t.to_string(),
+        });
     }
-    let env = ParseEnv { names: &[], free_names: false };
-    match classify(text, &env) {
+    match classify(text, &strict) {
         Ok(Parsed::Empty) => Entry::Empty,
         Ok(Parsed::Number(v, f)) => Entry::Number(v, f),
         Ok(Parsed::Text(s)) => Entry::Text(s),

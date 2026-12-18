@@ -111,7 +111,6 @@ fn trim_zeros(mut s: String) -> String {
     s
 }
 
-/// The number rounded to 15 significant digits.
 fn round15(x: f64) -> f64 {
     format!("{:.14e}", x).parse().unwrap_or(x)
 }

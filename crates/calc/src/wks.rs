@@ -11,15 +11,6 @@ use crate::sheet::Sheet;
 use crate::value::{Align, DateFmt, Format, Range, Style};
 use crate::{MAX_COLS, MAX_COL_WIDTH, MAX_ROWS};
 
-/// A range that is known to be on the grid.
-fn on_grid(r1: usize, c1: usize, r2: usize, c2: usize) -> Option<Range> {
-    if r1 >= MAX_ROWS || r2 >= MAX_ROWS || c1 >= MAX_COLS || c2 >= MAX_COLS {
-        None
-    } else {
-        Some(Range::new(r1, c1, r2, c2))
-    }
-}
-
 /// One formula found in a `.WKS` file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WksFormula {
@@ -62,9 +53,7 @@ fn u16_at(b: &[u8], p: usize) -> Option<u16> {
 
 fn f64_at(b: &[u8], p: usize) -> Option<f64> {
     let s = b.get(p..p.checked_add(8)?)?;
-    let mut a = [0u8; 8];
-    a.copy_from_slice(s);
-    Some(f64::from_le_bytes(a))
+    Some(f64::from_le_bytes(s.try_into().ok()?))
 }
 
 /// Splits the file into (type, payload) records. Stops quietly at the end
@@ -75,10 +64,7 @@ fn records(bytes: &[u8]) -> Vec<(u16, &[u8])> {
     while let (Some(kind), Some(len)) = (u16_at(bytes, p), u16_at(bytes, p + 2)) {
         let start = p + 4;
         let end = start + len as usize;
-        let payload = match bytes.get(start..end) {
-            Some(pl) => pl,
-            None => break,
-        };
+        let Some(payload) = bytes.get(start..end) else { break };
         out.push((kind, payload));
         if kind == 0x01 {
             break;
@@ -428,10 +414,8 @@ impl Sheet {
                         let v: Vec<usize> =
                             (0..4).filter_map(|i| u16_at(pl, 16 + i * 2)).map(|v| v as usize).collect();
                         if let [c1, r1, c2, r2] = v[..] {
-                            if let Some(rg) = on_grid(r1, c1, r2, c2) {
-                                if !name.trim().is_empty() {
-                                    names.push((name.trim().to_string(), rg));
-                                }
+                            if r1.max(r2) < MAX_ROWS && c1.max(c2) < MAX_COLS && !name.trim().is_empty() {
+                                names.push((name.trim().to_string(), Range::new(r1, c1, r2, c2)));
                             }
                         }
                     }
