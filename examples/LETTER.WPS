@@ -1,0 +1,45 @@
+WORKSHOP-WORD 1
+page 1 1 1.3 1.2 11 8.5 1 0.5 0.5 0 0		&cPage - &p
+options ruler=1 all=0 notes=0 wrapscreen=0 replace=0 deftab=0.5
+cursor 0 0
+P align=C left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+S 24:1
+T Riverside Reading Circle
+P align=C left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+S 17:4
+T Spring newsletter
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T 
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T Dear members,
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T 
+P align=J left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+S 53:0 9:1 77:0
+T Thank you for a wonderful winter season. We read six books, argued about four of them, and agreed that the fifth deserved a second evening.
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T 
+P align=J left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+S 19:0 30:2 102:0
+T Our next meeting is on the first Thursday of May at the library, upstairs in the map room. Please bring one book you would press into a friend's hands.
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T 
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T Coming up:
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+tab 1 L
+T May\tShort stories, chosen by the group
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+tab 1 L
+T June\tA travel book for the long evenings
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+tab 1 L
+T July\tSummer break - read whatever you like
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T 
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T With warm regards,
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T 
+P align=L left=0 first=0 right=0 spacing=1 before=0 after=0 keep=0 next=0 borders=0
+T The committee

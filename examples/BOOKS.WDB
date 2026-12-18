@@ -1,0 +1,24 @@
+WORKSHOP-DATA 1
+PAGE 1 1 1.3 1.2 11 8.5 1 0.5 0.5 0 0		&cPage - &p
+OPT 0 0 1 list
+FIELD 27	G	G	0	1	Title	
+FIELD 19	G	G	0	1	Author	
+FIELD 5	G	G	0	1	Year	
+FIELD 6	G	G	0	1	Pages	
+FIELD 7	G	G	0	1	Rating	
+FIELD 9	G	G	0	1	Read	
+LABEL 0 0 1	READING LIST
+FITEM 2 2 0 27 1
+FITEM 3 2 1 19 1
+FITEM 4 2 2 5 1
+FITEM 5 2 3 6 1
+FITEM 6 2 4 7 1
+FITEM 7 2 5 9 1
+REC -	The Left Hand of Darkness	Ursula K. Le Guin	1969	304	5	January
+REC -	Invisible Cities	Italo Calvino	1972	165	4	January
+REC -	The Remains of the Day	Kazuo Ishiguro	1989	258	5	February
+REC -	Housekeeping	Marilynne Robinson	1980	219	4	February
+REC -	The Dispossessed	Ursula K. Le Guin	1974	387	4	March
+REC -	A Month in the Country	J. L. Carr	1980	135	5	March
+REC -	The Summer Book	Tove Jansson	1972	172	5	April
+REC -	Stoner	John Williams	1965	278	3	April

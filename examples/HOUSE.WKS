@@ -1,0 +1,65 @@
+WORKSHOP-SHEET 1
+O manual=0 formulas=0 protect=0 width=10
+C A1 G G b-- L t HOUSEHOLD BUDGET
+C B3 G R b-- L t Jan
+C C3 G R b-- L t Feb
+C D3 G R b-- L t Mar
+C E3 G R b-- L t Apr
+C F3 G R b-- L t Total
+C A4 G G --- L t Income
+C B4 ,2 G --- L n 2400
+C C4 ,2 G --- L n 2400
+C D4 ,2 G --- L n 2550
+C E4 ,2 G --- L n 2550
+C F4 ,2 G --- L f =SUM(B4:E4)
+C A6 G G --- L t Rent
+C B6 ,2 G --- L n 850
+C C6 ,2 G --- L n 850
+C D6 ,2 G --- L n 850
+C E6 ,2 G --- L n 850
+C F6 ,2 G --- L f =SUM(B6:E6)
+C A7 G G --- L t Groceries
+C B7 ,2 G --- L n 312.4
+C C7 ,2 G --- L n 298.15
+C D7 ,2 G --- L n 334.8
+C E7 ,2 G --- L n 301.25
+C F7 ,2 G --- L f =SUM(B7:E7)
+C A8 G G --- L t Transport
+C B8 ,2 G --- L n 96
+C C8 ,2 G --- L n 88.5
+C D8 ,2 G --- L n 120
+C E8 ,2 G --- L n 74.5
+C F8 ,2 G --- L f =SUM(B8:E8)
+C A9 G G --- L t Heating
+C B9 ,2 G --- L n 140
+C C9 ,2 G --- L n 135
+C D9 ,2 G --- L n 90
+C E9 ,2 G --- L n 45
+C F9 ,2 G --- L f =SUM(B9:E9)
+C A10 G G --- L t Leisure
+C B10 ,2 G --- L n 120
+C C10 ,2 G --- L n 210.75
+C D10 ,2 G --- L n 95
+C E10 ,2 G --- L n 160
+C F10 ,2 G --- L f =SUM(B10:E10)
+C A11 G G b-- L t Expenses
+C B11 ,2 G b-- L f =SUM(B6:B10)
+C C11 ,2 G b-- L f =SUM(C6:C10)
+C D11 ,2 G b-- L f =SUM(D6:D10)
+C E11 ,2 G b-- L f =SUM(E6:E10)
+C F11 ,2 G b-- L f =SUM(F6:F10)
+C A13 G G b-- L t Left over
+C B13 ,2 G b-- L f =B4-B11
+C C13 ,2 G b-- L f =C4-C11
+C D13 ,2 G b-- L f =D4-D11
+C E13 ,2 G b-- L f =E4-E11
+C F13 ,2 G b-- L f =F4-F11
+C A14 G G --i L t Saved
+C B14 %0 G --i L f =B13/B4
+C C14 %0 G --i L f =C13/C4
+C D14 %0 G --i L f =D13/D4
+C E14 %0 G --i L f =E13/E4
+C F14 %0 G --i L f =F13/F4
+X page 1 1 1.3 1.2 11 8.5 1 0.5 0.5 0 0		
+X freeze 0 0
+X chart Spending|1|B6:E6|B7:E7|B8:E8|B9:E9|B10:E10||B3:E3|Household spending||||Rent|Groceries|Transport|Heating|Leisure||1010||||1
