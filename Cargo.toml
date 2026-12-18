@@ -1,0 +1,25 @@
+[workspace]
+members = ["crates/calc", "crates/tui", "crates/common", "crates/words", "crates/data"]
+
+[package]
+name = "workshop"
+version = "0.1.0"
+edition = "2021"
+description = "A text-mode integrated office suite for the terminal: word processor, spreadsheet and database behind one pull-down menu shell."
+
+[[bin]]
+name = "workshop"
+path = "src/main.rs"
+
+[dependencies]
+calc = { path = "crates/calc" }
+tui = { path = "crates/tui" }
+common = { path = "crates/common" }
+words = { path = "crates/words" }
+data = { path = "crates/data" }
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 2

@@ -1,0 +1,9 @@
+[package]
+name = "data"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tui = { path = "../tui" }
+common = { path = "../common" }
+calc = { path = "../calc" }

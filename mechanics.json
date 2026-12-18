@@ -1,0 +1,499 @@
+{
+ "version": 1,
+ "values": [
+  {
+   "name": "sheet_columns",
+   "group": "spreadsheet",
+   "value": 256,
+   "unit": "columns",
+   "source": "function 0x4F0 in code segment 158 (reference adjuster, compare with 0x100)"
+  },
+  {
+   "name": "sheet_rows",
+   "group": "spreadsheet",
+   "value": 4096,
+   "unit": "rows",
+   "source": "function 0x4F0 in code segment 158 (reference adjuster, compare with 0x1000)"
+  },
+  {
+   "name": "out_of_range_reference_result",
+   "group": "spreadsheet",
+   "value": "ERR",
+   "source": "function 0x4F0 in code segment 158 (sets flag bit 0x40)"
+  },
+  {
+   "name": "default_column_width",
+   "group": "spreadsheet",
+   "value": 10,
+   "unit": "characters",
+   "source": "Column Width dialog default in screen dump"
+  },
+  {
+   "name": "max_column_width",
+   "group": "spreadsheet",
+   "value": 79,
+   "unit": "characters",
+   "estimated": true
+  },
+  {
+   "name": "default_decimals",
+   "group": "spreadsheet",
+   "value": 2,
+   "unit": "digits",
+   "source": "number format dialog default in screen dump"
+  },
+  {
+   "name": "max_decimals",
+   "group": "spreadsheet",
+   "value": 7,
+   "unit": "digits",
+   "source": "message text 'Type the decimal places (0-7)' in code segment 072"
+  },
+  {
+   "name": "formula_start_characters",
+   "group": "spreadsheet",
+   "value": "=+-@",
+   "source": "table at 0x120 in code segment 011"
+  },
+  {
+   "name": "precedence_power",
+   "group": "operators",
+   "value": 7,
+   "source": "table at 0x103 in code segment 011"
+  },
+  {
+   "name": "precedence_unary_minus",
+   "group": "operators",
+   "value": 6,
+   "estimated": true
+  },
+  {
+   "name": "precedence_multiply_divide",
+   "group": "operators",
+   "value": 5,
+   "source": "table at 0x103 in code segment 011"
+  },
+  {
+   "name": "precedence_add_subtract",
+   "group": "operators",
+   "value": 4,
+   "source": "table at 0x103 in code segment 011"
+  },
+  {
+   "name": "precedence_comparison",
+   "group": "operators",
+   "value": 3,
+   "source": "table at 0x103 in code segment 011"
+  },
+  {
+   "name": "precedence_not",
+   "group": "operators",
+   "value": 2,
+   "source": "table at 0x103 in code segment 011"
+  },
+  {
+   "name": "precedence_and_or",
+   "group": "operators",
+   "value": 1,
+   "source": "table at 0x103 in code segment 011"
+  },
+  {
+   "name": "function_count",
+   "group": "functions",
+   "value": 57,
+   "source": "name table at 0x000 in code segment 011 (begins at end of segment 010)"
+  },
+  {
+   "name": "function_names",
+   "group": "functions",
+   "value": "NA ERR ABS INT SQRT LOG LN PI SIN COS TAN ATAN2 ATAN ASIN ACOS EXP MOD CHOOSE ISNA ISERR FALSE TRUE RAND DATE NOW PMT PV FV IF DAY MONTH YEAR ROUND TIME HOUR MINUTE SECOND SUM AVG COUNT MIN MAX VLOOKUP NPV VAR STD IRR HLOOKUP INDEX COLS ROWS RATE TERM CTERM SLN SYD DDB",
+   "source": "name table at 0x000 in code segment 011"
+  },
+  {
+   "name": "date_serial_1",
+   "group": "dates",
+   "value": "1900-01-01",
+   "source": "function 0x2A1 in code segment 100 (serial to date)"
+  },
+  {
+   "name": "year_1900_is_leap",
+   "group": "dates",
+   "value": true,
+   "source": "function 0x2A1 in code segment 100 (extra day every 4th year including year 0)"
+  },
+  {
+   "name": "month_lengths",
+   "group": "dates",
+   "value": "31 28 31 30 31 30 31 31 30 31 30 31",
+   "unit": "days",
+   "source": "word table at 0x202 in code segment 010"
+  },
+  {
+   "name": "max_date_serial",
+   "group": "dates",
+   "value": 65534,
+   "unit": "days",
+   "estimated": true
+  },
+  {
+   "name": "charts_per_sheet",
+   "group": "charts",
+   "value": 8,
+   "estimated": true
+  },
+  {
+   "name": "y_series_per_chart",
+   "group": "charts",
+   "value": 6,
+   "source": "Data menu text in code segment 076"
+  },
+  {
+   "name": "chart_types",
+   "group": "charts",
+   "value": "Bar, Stacked Bar, 100% Bar, Line, Stacked Line, Area Line, Hi-Lo-Close, Pie, X-Y",
+   "source": "Format menu text in code segment 076"
+  },
+  {
+   "name": "max_open_files",
+   "group": "files",
+   "value": 8,
+   "estimated": true
+  },
+  {
+   "name": "file_extensions",
+   "group": "files",
+   "value": "WPS WKS WDB",
+   "source": "strings in code segment 083"
+  },
+  {
+   "name": "default_file_names",
+   "group": "files",
+   "value": "WORD1.WPS SHEET1.WKS DATA1.WDB",
+   "source": "window titles in screen dumps"
+  },
+  {
+   "name": "units_per_inch",
+   "group": "page",
+   "value": 1440,
+   "unit": "twips",
+   "source": "constant at 0x16C area in code segment 011 and sample file data"
+  },
+  {
+   "name": "margin_top",
+   "group": "page",
+   "value": 1.0,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump; 1440 twips in sample files"
+  },
+  {
+   "name": "margin_bottom",
+   "group": "page",
+   "value": 1.0,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump; 1440 twips in sample files"
+  },
+  {
+   "name": "margin_left",
+   "group": "page",
+   "value": 1.3,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump; 1872 twips in sample files"
+  },
+  {
+   "name": "margin_right",
+   "group": "page",
+   "value": 1.2,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump; 1728 twips in sample files"
+  },
+  {
+   "name": "page_length",
+   "group": "page",
+   "value": 11.0,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump; 15840 twips in sample files"
+  },
+  {
+   "name": "page_width",
+   "group": "page",
+   "value": 8.5,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump; 12240 twips in sample files"
+  },
+  {
+   "name": "header_margin",
+   "group": "page",
+   "value": 0.5,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump"
+  },
+  {
+   "name": "footer_margin",
+   "group": "page",
+   "value": 0.5,
+   "unit": "inch",
+   "source": "Page Setup dialog in screen dump"
+  },
+  {
+   "name": "first_page_number",
+   "group": "page",
+   "value": 1,
+   "source": "Page Setup dialog in screen dump"
+  },
+  {
+   "name": "print_characters_per_inch",
+   "group": "page",
+   "value": 10,
+   "estimated": true
+  },
+  {
+   "name": "print_lines_per_inch",
+   "group": "page",
+   "value": 6,
+   "estimated": true
+  },
+  {
+   "name": "tab_alignments",
+   "group": "word processor",
+   "value": "LCRD",
+   "source": "string in code segment 011"
+  },
+  {
+   "name": "tab_leaders",
+   "group": "word processor",
+   "value": " .-_=",
+   "source": "string in code segment 011"
+  },
+  {
+   "name": "default_tab_spacing",
+   "group": "word processor",
+   "value": 0.5,
+   "unit": "inch",
+   "estimated": true
+  },
+  {
+   "name": "report_summary_functions",
+   "group": "database",
+   "value": "AVG COUNT MAX MIN STD SUM VAR",
+   "source": "message text in code segment 072"
+  },
+  {
+   "name": "database_fields",
+   "group": "database",
+   "value": 256,
+   "estimated": true
+  },
+  {
+   "name": "database_records",
+   "group": "database",
+   "value": 4096,
+   "estimated": true
+  },
+  {
+   "name": "screen_size",
+   "group": "screen",
+   "value": "80x25",
+   "unit": "characters",
+   "source": "screen dumps (text mode 3)"
+  },
+  {
+   "name": "menu_first_title_column",
+   "group": "screen",
+   "value": 3,
+   "unit": "column",
+   "source": "position table in code segment 095 and screen dumps"
+  },
+  {
+   "name": "attr_desktop",
+   "group": "screen",
+   "value": "0xBC",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_menu_bar",
+   "group": "screen",
+   "value": "0x70",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_menu_selected",
+   "group": "screen",
+   "value": "0x07",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_hot_letter",
+   "group": "screen",
+   "value": "0x7F",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_disabled_item",
+   "group": "screen",
+   "value": "0x78",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_formula_line",
+   "group": "screen",
+   "value": "0x30",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_window_title",
+   "group": "screen",
+   "value": "0x20",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_ruler_and_headers",
+   "group": "screen",
+   "value": "0x57",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_text",
+   "group": "screen",
+   "value": "0x17",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_frame_and_scroll_bar",
+   "group": "screen",
+   "value": "0x50",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_status_line",
+   "group": "screen",
+   "value": "0x70",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_message_line",
+   "group": "screen",
+   "value": "0x30",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_shadow",
+   "group": "screen",
+   "value": "0x08",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_bold_underline_italic",
+   "group": "screen",
+   "value": "0x1F 0x1E 0x19",
+   "source": "screen dump"
+  },
+  {
+   "name": "attr_inactive_window",
+   "group": "screen",
+   "value": "0xA0",
+   "source": "screen dump"
+  },
+  {
+   "name": "palette",
+   "group": "screen",
+   "value": "000000 0000BE 00C6C6 00B2B2 D60000 2471BE 2471E6 B2B2B2 6D6D6D 8181FF 597D7D 4C595D 4C595D CE89E6 EAEA95 FFFFFF",
+   "unit": "rgb hex",
+   "source": "colour registers saved with each screen dump"
+  },
+  {
+   "name": "window_first_position",
+   "group": "windows",
+   "value": "column 0, row 2",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_cascade_step_columns",
+   "group": "windows",
+   "value": 3,
+   "unit": "columns",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_cascade_step_rows",
+   "group": "windows",
+   "value": 1,
+   "unit": "rows",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_cascade_slot_rule",
+   "group": "windows",
+   "value": "first cascade step where no window starts",
+   "estimated": true
+  },
+  {
+   "name": "window_min_width",
+   "group": "windows",
+   "value": 18,
+   "unit": "columns",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_min_height",
+   "group": "windows",
+   "value": 5,
+   "unit": "rows",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_move_limit",
+   "group": "windows",
+   "value": "top-left corner within columns 0-79, rows 2-22",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_move_size_indicator_column",
+   "group": "windows",
+   "value": 54,
+   "unit": "column",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_outline_attribute",
+   "group": "windows",
+   "value": "0x07",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "maximize_applies_to_all_windows",
+   "group": "windows",
+   "value": true,
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "arrange_all_columns",
+   "group": "windows",
+   "value": "n for 1-2 windows, (n+1)/2 in two rows for 3-8; odd count: active window fills first column",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "arrange_all_spare_space",
+   "group": "windows",
+   "value": "spare columns to the first column, spare row to the top row",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "arrange_all_order",
+   "group": "windows",
+   "value": "active window first, then order opened",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "next_window_order",
+   "group": "windows",
+   "value": "order opened",
+   "source": "screen dumps of the running original with several files open"
+  },
+  {
+   "name": "window_mouse_boxes",
+   "group": "windows",
+   "value": "close box top-left, maximize arrow top-right, size at bottom-right corner, move by title bar",
+   "estimated": true
+  }
+ ]
+}

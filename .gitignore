@@ -1,0 +1,27 @@
+target/
+shots/
+
+# the original program
+*.7z
+
+# Craft Anything's records
+agent-session.jsonl
+assets.json
+attachments/
+build-activity.log
+build-activity.old.log
+capture/
+checks/
+craft.json
+extract-transcript.json
+feed.json
+ghidra-stop.lock
+ghidra-stopped
+inbox/
+investigation.cany/
+pinned/
+questions.json
+reference/
+transcript.json
+usage.json
+usage.unreadable.json
